@@ -13,7 +13,7 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/85 px-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-brand-green-day/50 hover:bg-white hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:border-slate-700/90 dark:bg-brand-stadium/90 dark:text-slate-200 dark:hover:border-brand-green/50 dark:hover:text-white dark:focus-visible:ring-brand-green"
+      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/85 px-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-brand-green-day/50 hover:bg-white hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:border-slate-700/90 dark:bg-brand-stadium/90 dark:text-slate-200 dark:hover:border-brand-green/50 dark:hover:bg-brand-stadium dark:hover:text-white dark:focus-visible:ring-brand-green"
     >
       {isDark ? (
         <>

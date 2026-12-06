@@ -39,7 +39,7 @@ export default function RootLayout({
         <meta name="color-scheme" content="light dark" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen antialiased text-slate-900 selection:bg-brand-green selection:text-brand-black dark:text-slate-100">
+      <body className="min-h-screen bg-transparent antialiased text-slate-900 selection:bg-brand-green selection:text-brand-black dark:text-slate-100">
         <ThemeProvider>
           <StadiumBackdrop />
           <SiteHeader />

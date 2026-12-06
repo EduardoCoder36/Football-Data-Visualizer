@@ -6,7 +6,7 @@ export function SplitPitchHeroCard() {
   return (
     <section
       aria-label="SplitPitch introduction"
-      className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-gradient-to-br from-white/95 via-[#F4FBF8]/95 to-[#E5F6EC]/90 p-6 shadow-xl shadow-sky-950/[0.06] backdrop-blur-md sm:p-8 lg:p-10 dark:border-slate-800/90 dark:bg-gradient-to-br dark:from-brand-stadium/95 dark:via-[#121821]/95 dark:to-brand-black/95 dark:shadow-2xl dark:shadow-black/50"
+      className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-gradient-to-br from-white/95 via-[#F4FBF8]/95 to-[#E5F6EC]/90 p-6 shadow-xl shadow-sky-950/[0.06] backdrop-blur-md sm:p-8 lg:p-10 dark:border-slate-800/90 dark:from-brand-stadium/95 dark:via-[#121821]/95 dark:to-brand-black/95 dark:shadow-2xl dark:shadow-black/50"
     >
       {/* Subtle decorative corner glow */}
       <div
@@ -58,7 +58,7 @@ export function SplitPitchHeroCard() {
             </Link>
             <Link
               href="/v2"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300/90 bg-white/85 px-4 py-2.5 text-sm font-bold text-slate-800 transition-colors hover:border-brand-cyan-day/60 hover:bg-white hover:text-brand-cyan-day focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-day dark:border-slate-700 dark:bg-brand-black/60 dark:text-slate-100 dark:hover:border-brand-cyan/60 dark:hover:text-brand-cyan"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300/90 bg-white/85 px-4 py-2.5 text-sm font-bold text-slate-800 transition-colors hover:border-brand-cyan-day/60 hover:bg-white hover:text-brand-cyan-day focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-day dark:border-slate-700 dark:bg-brand-black/60 dark:text-slate-100 dark:hover:border-brand-cyan/60 dark:hover:bg-brand-black/85 dark:hover:text-brand-cyan"
             >
               <span>Explore Predictions</span>
               <span aria-hidden="true">→</span>

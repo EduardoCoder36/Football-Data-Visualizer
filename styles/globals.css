@@ -12,16 +12,16 @@
   --sp-analytics-green-day: #00A846;
   --sp-baseline-cyan: #00D2FC;
   --sp-baseline-cyan-day: #0284C7;
-  --sp-sky: #E8F5FE;
-  --sp-canvas-light: #F6FBF8;
-  --sp-turf-tint: #EEF7F1;
+  --sp-sky: #D4E7F5;
+  --sp-canvas-light: #E7EFF0;
+  --sp-turf-tint: #DCEBE3;
   --sp-ink-light: #0F172A;
   --sp-ink-muted-light: #475569;
   --sp-ink-dark: #F8FAFC;
   --sp-ink-muted-dark: #94A3B8;
-  --sp-surface-light: rgba(255, 255, 255, 0.85);
+  --sp-surface-light: rgba(255, 255, 255, 0.94);
   --sp-surface-dark: rgba(22, 27, 34, 0.82);
-  --sp-border-light: rgba(203, 213, 225, 0.8);
+  --sp-border-light: rgba(148, 163, 184, 0.45);
   --sp-border-dark: rgba(48, 54, 61, 0.85);
 
   /* Semantic Theme Tokens (Light default + fallback) */
@@ -94,8 +94,7 @@
   }
 }
 
-html,
-body {
+html {
   padding: 0;
   margin: 0;
   background-color: var(--sp-bg);
@@ -104,8 +103,35 @@ body {
     Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
 }
 
+body {
+  padding: 0;
+  margin: 0;
+  background-color: transparent;
+  color: var(--sp-fg);
+}
+
 * {
   box-sizing: border-box;
+}
+
+@keyframes stadium-shimmer {
+  0%,
+  100% {
+    opacity: 0.32;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.48;
+    transform: scale(1.03);
+  }
+}
+
+.stadium-shimmer {
+  animation: stadium-shimmer 11s ease-in-out infinite;
+}
+
+.stadium-shimmer-delayed {
+  animation: stadium-shimmer 13s ease-in-out -5.5s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -116,5 +142,11 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .stadium-shimmer,
+  .stadium-shimmer-delayed {
+    animation: none !important;
+    opacity: 0.36;
   }
 }

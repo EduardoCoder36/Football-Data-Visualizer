@@ -98,7 +98,7 @@ export default function HomePage() {
       {/* 2. Welcome & Feedback Banner */}
       <section
         aria-label="Welcome and feedback"
-        className="mt-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-sky-200/80 bg-white/85 px-5 py-4 shadow-sm backdrop-blur-md sm:flex-row sm:items-center dark:border-slate-800/90 dark:bg-brand-stadium/80"
+        className="mt-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-300/80 bg-white/95 px-5 py-4 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md sm:flex-row sm:items-center dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none"
       >
         <div className="flex items-start gap-3">
           <span
@@ -160,7 +160,7 @@ export default function HomePage() {
               <Link
                 key={feature.href}
                 href={feature.href}
-                className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white/85 p-6 shadow-sm backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-brand-green-day/60 hover:bg-white hover:shadow-lg hover:shadow-sky-950/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:border-slate-800/90 dark:bg-brand-stadium/80 dark:hover:border-brand-green/60 dark:hover:bg-brand-stadium dark:hover:shadow-black/40"
+                className="group flex flex-col justify-between rounded-2xl border border-slate-300/80 bg-white/95 p-6 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-brand-green-day/60 hover:bg-white hover:shadow-lg hover:shadow-slate-900/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none dark:hover:border-brand-green/60 dark:hover:bg-brand-stadium dark:hover:shadow-black/40"
               >
                 <div>
                   <div className="mb-4 flex items-center justify-between gap-2">
@@ -225,7 +225,7 @@ export default function HomePage() {
       {/* 4. Weekly Interesting Stats Placeholder Section */}
       <section
         aria-labelledby="weekly-stats-heading"
-        className="mt-12 rounded-2xl border border-slate-200/90 bg-white/80 p-6 shadow-sm backdrop-blur-md sm:p-7 dark:border-slate-800/90 dark:bg-brand-stadium/70"
+        className="mt-12 rounded-2xl border border-slate-300/80 bg-white/95 p-6 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md sm:p-7 dark:border-slate-800/90 dark:bg-brand-stadium/80 dark:shadow-none"
       >
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -312,7 +312,7 @@ export default function HomePage() {
             <div
               key={item.title}
               aria-disabled="true"
-              className="flex cursor-not-allowed flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/65 p-5 opacity-85 backdrop-blur-sm dark:border-slate-800/80 dark:bg-brand-stadium/55"
+              className="flex cursor-not-allowed flex-col justify-between rounded-2xl border border-slate-300/80 bg-white/85 p-5 opacity-90 shadow-sm shadow-slate-900/[0.03] backdrop-blur-sm dark:border-slate-800/80 dark:bg-brand-stadium/75 dark:opacity-90 dark:shadow-none"
             >
               <div>
                 <span className="inline-flex items-center rounded-full border border-slate-300/80 bg-slate-100/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700 dark:bg-brand-black/80 dark:text-slate-400">
@@ -331,7 +331,7 @@ export default function HomePage() {
       </section>
 
       {/* 6. SplitPitch Footer */}
-      <footer className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-slate-200/80 pt-7 text-xs text-slate-600 sm:flex-row dark:border-slate-800/80 dark:text-slate-400">
+      <footer className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-slate-300/80 pt-7 text-xs text-slate-600 sm:flex-row dark:border-slate-800/80 dark:text-slate-400">
         <div className="flex items-center gap-3">
           <SplitPitchLogo size={26} showWordmark />
           <span className="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
