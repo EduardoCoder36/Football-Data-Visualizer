@@ -45,7 +45,7 @@ export const RegenAvatar: React.FC<RegenAvatarProps> = ({
 
   return (
     <div
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-xl border bg-zinc-900/90 shadow-inner ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-xl border bg-slate-100 shadow-inner dark:bg-zinc-900/90 ${className}`}
       style={{
         width: size,
         height: size,
@@ -97,14 +97,14 @@ export const RegenAvatar: React.FC<RegenAvatarProps> = ({
         {/* Subtle inner retro frame bevel */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/10"
+          className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-slate-900/10 dark:ring-white/10"
         />
       </div>
 
       {/* Optional Mini Custom Club Crest Corner Badge */}
       {showClubBadge && team && (
         <div
-          className="pointer-events-none absolute -bottom-1.5 -right-1.5 z-20 rounded-full bg-zinc-950/90 p-0.5 shadow-md ring-1 ring-zinc-700/80"
+          className="pointer-events-none absolute -bottom-1.5 -right-1.5 z-20 rounded-full bg-white/95 p-0.5 shadow-md ring-1 ring-slate-300/90 dark:bg-zinc-950/90 dark:ring-zinc-700/80"
           aria-hidden="true"
         >
           <GenericTeamCrest team={team} size={badgeSize} />

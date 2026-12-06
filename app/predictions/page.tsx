@@ -111,7 +111,7 @@ export default function PredictionsPage() {
     <main className="min-h-screen px-4 py-8 text-slate-900 sm:px-6 lg:px-8 dark:text-neutral-100">
       <div className="mx-auto max-w-4xl">
         {/* Navigation Breadcrumb */}
-        <div className="mb-8 flex items-center justify-between text-xs text-slate-600 border-b border-slate-200/80 pb-4 dark:text-neutral-400 dark:border-neutral-800/80">
+        <div className="mb-8 flex items-center justify-between text-xs text-slate-600 border-b border-slate-300/80 pb-4 dark:text-neutral-400 dark:border-neutral-800/80">
           <div className="flex items-center gap-2">
             <Link
               href="/"
@@ -161,7 +161,7 @@ export default function PredictionsPage() {
                 {filteredMatches.length} {isPastRound ? 'Completed Matches' : 'Fixtures'}
               </span>
             </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-thin scrollbar-thumb-neutral-800">
+            <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-neutral-800">
               {availableGameweeks.map((gw) => {
                 const isSelected = selectedGameweek === gw;
                 const isLive = gw === earliestUpcomingGameweek;
@@ -176,7 +176,7 @@ export default function PredictionsPage() {
                     className={`relative flex-shrink-0 flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all ${
                       isSelected
                         ? 'bg-brand-green-day text-white shadow-md shadow-brand-green-day/20 dark:bg-emerald-500 dark:text-neutral-950 dark:shadow-emerald-500/20'
-                        : 'bg-white/85 border border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-950 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-400 dark:hover:border-neutral-700 dark:hover:text-neutral-100'
+                        : 'bg-white/95 border border-slate-300/80 text-slate-700 shadow-sm hover:border-slate-400/80 hover:text-slate-950 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-400 dark:shadow-none dark:hover:border-neutral-700 dark:hover:text-neutral-100'
                     }`}
                   >
                     <span>GW {gw}</span>
@@ -249,7 +249,7 @@ export default function PredictionsPage() {
         )}
 
         {isLiveRound && !loading && (
-          <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white/85 p-4 shadow-sm backdrop-blur-sm dark:border-neutral-800 dark:bg-neutral-900/60">
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-300/80 bg-white/95 p-4 shadow-sm shadow-slate-900/[0.04] backdrop-blur-sm dark:border-neutral-800 dark:bg-neutral-900/60 dark:shadow-none">
             <div className="flex items-center gap-2.5">
               <span className="relative flex h-2.5 w-2.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -268,7 +268,7 @@ export default function PredictionsPage() {
 
         {/* Prediction Cards Grid */}
         {loading ? (
-          <div className="rounded-xl border border-slate-200/90 bg-white/85 p-12 text-center text-slate-600 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/40 dark:text-neutral-400">
+          <div className="rounded-xl border border-slate-300/80 bg-white/95 p-12 text-center text-slate-600 shadow-sm shadow-slate-900/[0.04] dark:border-neutral-800 dark:bg-neutral-900/40 dark:text-neutral-400 dark:shadow-none">
             Loading Match Predictions...
           </div>
         ) : (
@@ -280,7 +280,7 @@ export default function PredictionsPage() {
             </div>
 
             {filteredMatches.length === 0 && (
-              <div className="rounded-xl border border-slate-200/90 bg-white/85 p-8 text-center text-slate-600 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/40 dark:text-neutral-400">
+              <div className="rounded-xl border border-slate-300/80 bg-white/95 p-8 text-center text-slate-600 shadow-sm shadow-slate-900/[0.04] dark:border-neutral-800 dark:bg-neutral-900/40 dark:text-neutral-400 dark:shadow-none">
                 No fixtures found for Gameweek {selectedGameweek}.
               </div>
             )}

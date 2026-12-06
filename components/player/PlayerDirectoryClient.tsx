@@ -28,10 +28,10 @@ const POSITION_TABS: Array<{ id: 'ALL' | PlayerPosition; label: string }> = [
 ];
 
 const POSITION_BADGE_CLASSES: Record<PlayerPosition, string> = {
-  GKP: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  DEF: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
-  MID: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-  FWD: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
+  GKP: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300',
+  DEF: 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300',
+  MID: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300',
+  FWD: 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300',
 };
 
 const PAGE_SIZE = 36;
@@ -136,14 +136,14 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
       <div
         role="search"
         aria-label="Player directory filters"
-        className="mb-8 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 sm:p-5 backdrop-blur-md shadow-lg"
+        className="mb-8 rounded-2xl border border-slate-300/80 bg-white/95 p-4 sm:p-5 backdrop-blur-md shadow-sm shadow-slate-900/[0.04] dark:border-zinc-800/90 dark:bg-zinc-900/60 dark:shadow-lg"
       >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           {/* Text Search Input */}
           <div className="flex-1">
             <label
               htmlFor={searchInputId}
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-zinc-400"
+              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400"
             >
               Search Player or Club
             </label>
@@ -162,20 +162,20 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                 autoCapitalize="none"
                 spellCheck={false}
                 enterKeyHint="search"
-                className="w-full rounded-xl border border-zinc-700/80 bg-zinc-950/80 px-4 py-2.5 text-sm text-white placeholder-zinc-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50/80 px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-brand-green-day focus:outline-none focus:ring-2 focus:ring-brand-green-day/25 dark:border-zinc-700/80 dark:bg-zinc-950/80 dark:text-white dark:placeholder-zinc-500 dark:focus:border-emerald-500 dark:focus:ring-emerald-500/30"
               />
             </div>
           </div>
 
           {/* Positional Cohort Tabs */}
           <div>
-            <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-zinc-400">
+            <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
               Position Cohort
             </span>
             <div
               role="group"
               aria-label="Filter by player position"
-              className="inline-flex flex-wrap rounded-xl border border-zinc-800 bg-zinc-950/90 p-1"
+              className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-zinc-800 dark:bg-zinc-950/90"
             >
               {POSITION_TABS.map((tab) => {
                 const isActive = position === tab.id;
@@ -190,8 +190,8 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                     aria-pressed={isActive}
                     className={`cursor-pointer rounded-lg px-3.5 py-1.5 font-mono text-xs font-bold transition-all ${
                       isActive
-                        ? 'bg-emerald-500 text-neutral-950 shadow-sm shadow-emerald-500/30'
-                        : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                        ? 'bg-brand-green-day text-white shadow-sm shadow-brand-green-day/25 dark:bg-emerald-500 dark:text-neutral-950 dark:shadow-emerald-500/30'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-950 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-200'
                     }`}
                   >
                     {tab.label}
@@ -205,13 +205,13 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
           <div className="sm:w-64">
             <label
               htmlFor={teamSelectId}
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-zinc-400"
+              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400"
             >
               Premier League Club
             </label>
             <div className="flex items-center gap-2">
               {activeSelectedTeam && (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-950/90 p-1">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-slate-50 p-1 dark:border-zinc-700/80 dark:bg-zinc-950/90">
                   <GenericTeamCrest
                     team={{
                       id: activeSelectedTeam.id,
@@ -230,7 +230,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                   setSelectedClub(e.target.value);
                   setPage(1);
                 }}
-                className="w-full cursor-pointer rounded-xl border border-zinc-700/80 bg-zinc-950/80 px-3.5 py-2.5 text-sm text-white transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                className="w-full cursor-pointer rounded-xl border border-slate-300 bg-slate-50/80 px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:border-brand-green-day focus:outline-none focus:ring-2 focus:ring-brand-green-day/25 dark:border-zinc-700/80 dark:bg-zinc-950/80 dark:text-white dark:focus:border-emerald-500 dark:focus:ring-emerald-500/30"
               >
                 <option value="ALL">All Clubs ({teams.length})</option>
                 {teams.map((team) => (
@@ -244,13 +244,13 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
         </div>
 
         {/* Scrollable Custom Club Badge Strip */}
-        <div className="mt-4 border-t border-zinc-800/80 pt-3.5">
-          <div className="mb-2 flex items-center justify-between text-[11px] text-zinc-400">
-            <span className="font-semibold uppercase tracking-wider text-zinc-400">
+        <div className="mt-4 border-t border-slate-200 pt-3.5 dark:border-zinc-800/80">
+          <div className="mb-2 flex items-center justify-between text-[11px] text-slate-600 dark:text-zinc-400">
+            <span className="font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
               Filter by Club Crest
             </span>
             {activeSelectedTeam && (
-              <span className="font-semibold text-emerald-400">
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                 Active: {activeSelectedTeam.short_name} ({activeSelectedTeam.tla})
               </span>
             )}
@@ -258,7 +258,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
           <div
             role="group"
             aria-label="Filter players by club crest"
-            className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-zinc-800"
+            className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-zinc-800"
           >
             <button
               type="button"
@@ -269,8 +269,8 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
               aria-pressed={selectedClub === 'ALL'}
               className={`cursor-pointer flex shrink-0 flex-col items-center justify-center rounded-xl border px-3 py-1.5 transition-all ${
                 selectedClub === 'ALL'
-                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300 shadow-sm'
-                  : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm dark:bg-emerald-500/15 dark:text-emerald-300'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-200'
               }`}
             >
               <span className="flex h-7 items-center font-mono text-xs font-black">ALL</span>
@@ -291,15 +291,15 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                   title={`${team.name} (${team.tla})`}
                   className={`cursor-pointer flex shrink-0 flex-col items-center justify-center rounded-xl border px-2.5 py-1.5 transition-all ${
                     isSelected
-                      ? 'border-emerald-500 bg-zinc-800/90 ring-1 ring-emerald-500/50 scale-105 shadow-md'
-                      : 'border-zinc-800/70 bg-zinc-950/50 opacity-75 hover:opacity-100 hover:border-zinc-700 hover:bg-zinc-900'
+                      ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500/40 scale-105 shadow-md dark:bg-zinc-800/90 dark:ring-emerald-500/50'
+                      : 'border-slate-200 bg-slate-50/80 opacity-85 hover:opacity-100 hover:border-slate-300 hover:bg-white dark:border-zinc-800/70 dark:bg-zinc-950/50 dark:opacity-75 dark:hover:border-zinc-700 dark:hover:bg-zinc-900'
                   }`}
                 >
                   <GenericTeamCrest
                     team={{ id: team.id, name: team.name, tla: team.tla }}
                     size={28}
                   />
-                  <span className="mt-1 font-mono text-[10px] font-bold tracking-wider text-zinc-200">
+                  <span className="mt-1 font-mono text-[10px] font-bold tracking-wider text-slate-700 dark:text-zinc-200">
                     {team.tla}
                   </span>
                 </button>
@@ -309,21 +309,21 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
         </div>
 
         {/* Active Filter Summary Bar */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-3 text-xs text-zinc-400">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-600 dark:border-zinc-800/80 dark:text-zinc-400">
           <div>
             Showing{' '}
-            <span className="font-mono font-bold text-white">{paginatedPlayers.length}</span> of{' '}
-            <span className="font-mono font-bold text-emerald-400">
+            <span className="font-mono font-bold text-slate-900 dark:text-white">{paginatedPlayers.length}</span> of{' '}
+            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
               {filteredPlayers.length}
             </span>{' '}
-            players • Sorted by <span className="font-semibold text-zinc-200">Overall Rating</span>
+            players • Sorted by <span className="font-semibold text-slate-800 dark:text-zinc-200">Overall Rating</span>
           </div>
 
           {(search || position !== 'ALL' || selectedClub !== 'ALL') && (
             <button
               type="button"
               onClick={handleClearFilters}
-              className="cursor-pointer font-semibold text-emerald-400 hover:text-emerald-300 underline underline-offset-4"
+              className="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 underline underline-offset-4 dark:text-emerald-400 dark:hover:text-emerald-300"
             >
               Reset all filters
             </button>
@@ -333,17 +333,17 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
 
       {/* Player Cards Grid */}
       {paginatedPlayers.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-12 text-center">
-          <p className="text-base font-semibold text-zinc-300">
+        <div className="rounded-2xl border border-slate-300/80 bg-white/95 p-12 text-center shadow-sm dark:border-zinc-800/80 dark:bg-zinc-900/40 dark:shadow-none">
+          <p className="text-base font-semibold text-slate-800 dark:text-zinc-300">
             No players matched your current search or filter criteria.
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
             Try clearing the search query or switching positional cohorts.
           </p>
           <button
             type="button"
             onClick={handleClearFilters}
-            className="mt-4 cursor-pointer inline-flex items-center rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-neutral-950 hover:bg-emerald-400 transition-colors"
+            className="mt-4 cursor-pointer inline-flex items-center rounded-xl bg-brand-green-day px-4 py-2 text-xs font-black text-white hover:bg-[#00943D] transition-colors dark:bg-emerald-500 dark:text-neutral-950 dark:hover:bg-emerald-400"
           >
             Reset Filters
           </button>
@@ -361,7 +361,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
               <Link
                 key={player.id}
                 href={`/players/${player.id}`}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/50 hover:bg-zinc-900/90 hover:shadow-xl hover:shadow-emerald-950/20"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-300/80 bg-white/95 p-4 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-green-day/60 hover:bg-white hover:shadow-md hover:shadow-slate-900/[0.08] dark:border-zinc-800/90 dark:bg-zinc-900/60 dark:shadow-none dark:hover:border-emerald-500/50 dark:hover:bg-zinc-900/90 dark:hover:shadow-xl dark:hover:shadow-emerald-950/20"
               >
                 {/* Top Row: Avatar + Name + Custom Club Crest + Overall Pill */}
                 <div className="flex items-start justify-between gap-3">
@@ -376,7 +376,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                       showClubBadge
                     />
                     <div className="min-w-0">
-                      <h2 className="truncate text-base font-bold text-white group-hover:text-emerald-300 transition-colors">
+                      <h2 className="truncate text-base font-bold text-slate-900 group-hover:text-brand-green-day transition-colors dark:text-white dark:group-hover:text-emerald-300">
                         {player.web_name}
                       </h2>
                       <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
@@ -390,7 +390,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                             size={16}
                           />
                         )}
-                        <p className="truncate text-xs text-zinc-400">
+                        <p className="truncate text-xs text-slate-600 dark:text-zinc-400">
                           {player.team?.short_name || 'Premier League'}
                         </p>
                       </div>
@@ -403,7 +403,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                         {player.is_injured && (
                           <span
                             title={player.news || 'Injured / Doubtful'}
-                            className="inline-flex items-center rounded border border-rose-500/40 bg-rose-950/50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-300"
+                            className="inline-flex items-center rounded border border-rose-300 bg-rose-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-300"
                           >
                             INJ
                           </span>
@@ -419,25 +419,25 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                     >
                       {player.overall_rating}
                     </span>
-                    <span className="mt-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-zinc-500">
+                    <span className="mt-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
                       OVR
                     </span>
                   </div>
                 </div>
 
                 {/* Bottom Footer Bar: FPL Price & Sample Minutes */}
-                <div className="mt-4 flex items-center justify-between border-t border-zinc-800/80 pt-3 text-xs">
+                <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 text-xs dark:border-zinc-800/80">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-zinc-200">
+                    <span className="font-mono text-xs font-bold text-slate-900 dark:text-zinc-200">
                       {player.fpl_cost !== null ? `£${player.fpl_cost.toFixed(1)}m` : '—'}
                     </span>
-                    <span className="text-zinc-600">•</span>
-                    <span className="font-mono text-[11px] text-zinc-400">
+                    <span className="text-slate-300 dark:text-zinc-600">•</span>
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
                       {player.sample_minutes} mins
                     </span>
                   </div>
 
-                  <span className="font-mono text-[11px] font-bold text-emerald-400 opacity-80 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all">
+                  <span className="font-mono text-[11px] font-bold text-emerald-700 opacity-85 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all dark:text-emerald-400 dark:opacity-80">
                     Scout →
                   </span>
                 </div>
@@ -451,11 +451,11 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
       {totalPages > 1 && (
         <nav
           aria-label="Player directory pagination"
-          className="mt-8 flex items-center justify-between rounded-2xl border border-zinc-800/80 bg-zinc-900/50 px-4 py-3 text-xs"
+          className="mt-8 flex items-center justify-between rounded-2xl border border-slate-300/80 bg-white/95 px-4 py-3 text-xs shadow-sm shadow-slate-900/[0.04] dark:border-zinc-800/80 dark:bg-zinc-900/50 dark:shadow-none"
         >
-          <span className="font-mono text-zinc-400">
-            Page <strong className="text-white">{safePage}</strong> of{' '}
-            <strong className="text-white">{totalPages}</strong>
+          <span className="font-mono text-slate-600 dark:text-zinc-400">
+            Page <strong className="text-slate-900 dark:text-white">{safePage}</strong> of{' '}
+            <strong className="text-slate-900 dark:text-white">{totalPages}</strong>
           </span>
 
           <div className="flex items-center gap-2">
@@ -463,7 +463,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 font-semibold text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="cursor-pointer rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               ← Previous
             </button>
@@ -471,7 +471,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 font-semibold text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="cursor-pointer rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               Next →
             </button>

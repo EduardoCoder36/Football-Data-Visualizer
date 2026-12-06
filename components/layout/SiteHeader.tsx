@@ -16,7 +16,7 @@ export function SiteHeader() {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/80 backdrop-blur-md transition-colors dark:border-slate-800/80 dark:bg-brand-black/80">
+    <header className="sticky top-0 z-40 border-b border-slate-300/80 bg-white/90 shadow-sm shadow-slate-900/[0.03] backdrop-blur-md transition-colors dark:border-slate-800/80 dark:bg-brand-black/80 dark:shadow-none">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         <Link
           href="/"
@@ -55,7 +55,7 @@ export function SiteHeader() {
       {/* Compact mobile navigation bar (no horizontal overflow at 375px) */}
       <nav
         aria-label="Mobile navigation"
-        className="flex md:hidden items-center justify-center gap-1.5 border-t border-slate-200/60 px-3 py-2 dark:border-slate-800/70"
+        className="flex md:hidden items-center justify-center gap-1.5 border-t border-slate-300/60 px-3 py-2 dark:border-slate-800/70"
       >
         {NAV_LINKS.map((item) => {
           const isActive =

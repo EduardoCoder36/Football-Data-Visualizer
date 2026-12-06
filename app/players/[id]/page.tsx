@@ -22,7 +22,7 @@ export default async function PlayerDetailPage({ params }: PlayerDetailPageProps
   if (!player) {
     return (
       <div className="min-h-[calc(100vh-4rem)] text-slate-900 dark:text-neutral-100 flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl border border-slate-200 bg-white/90 p-8 text-center shadow-xl dark:border-zinc-800 dark:bg-zinc-900/70">
+        <div className="max-w-md w-full rounded-2xl border border-slate-300/80 bg-white/95 p-8 text-center shadow-lg dark:border-zinc-800 dark:bg-zinc-900/70">
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">Player Profile Not Found</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">
             Could not locate a Premier League player matching identifier{' '}
@@ -55,18 +55,18 @@ export default async function PlayerDetailPage({ params }: PlayerDetailPageProps
 
       <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Top Breadcrumb Navigation */}
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4 dark:border-zinc-800/80">
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-300/80 pb-4 dark:border-zinc-800/80">
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs">
             <Link
               href="/"
-              className="rounded-lg border border-slate-200 bg-white/85 px-2.5 py-1.5 font-medium text-slate-600 hover:border-slate-300 hover:text-slate-950 transition-colors dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-white"
+              className="rounded-lg border border-slate-300/80 bg-white/95 px-2.5 py-1.5 font-medium text-slate-600 shadow-sm hover:border-slate-400 hover:text-slate-950 transition-colors dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400 dark:shadow-none dark:hover:border-zinc-700 dark:hover:text-white"
             >
               Home
             </Link>
             <span className="text-slate-300 dark:text-zinc-700">/</span>
             <Link
               href="/players"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/85 px-3 py-1.5 font-semibold text-slate-800 hover:border-brand-green-day/40 hover:text-brand-green-day transition-colors dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-200 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300/80 bg-white/95 px-3 py-1.5 font-semibold text-slate-800 shadow-sm hover:border-brand-green-day/50 hover:text-brand-green-day transition-colors dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-200 dark:shadow-none dark:hover:border-emerald-500/40 dark:hover:text-emerald-300"
             >
               <span>←</span>
               <span>Player Stats</span>
@@ -76,7 +76,7 @@ export default async function PlayerDetailPage({ params }: PlayerDetailPageProps
                 <span className="text-slate-300 dark:text-zinc-700">/</span>
                 <Link
                   href={`/players?teamId=${player.team.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white/75 px-2.5 py-1.5 font-medium text-slate-700 hover:border-slate-300 hover:text-slate-950 transition-colors dark:border-zinc-800/70 dark:bg-zinc-900/50 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/80 bg-white/95 px-2.5 py-1.5 font-medium text-slate-700 shadow-sm hover:border-slate-400 hover:text-slate-950 transition-colors dark:border-zinc-800/70 dark:bg-zinc-900/50 dark:text-zinc-300 dark:shadow-none dark:hover:border-zinc-700 dark:hover:text-white"
                 >
                   <GenericTeamCrest team={player.team} size={14} />
                   <span>{player.team.short_name}</span>
@@ -90,7 +90,7 @@ export default async function PlayerDetailPage({ params }: PlayerDetailPageProps
           <div className="flex items-center gap-2 text-xs">
             <Link
               href={`/players?position=${player.primary_position}`}
-              className="rounded-lg border border-slate-200 bg-white/85 px-3 py-1.5 font-mono font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-950 transition-colors dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-white"
+              className="rounded-lg border border-slate-300/80 bg-white/95 px-3 py-1.5 font-mono font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:text-slate-950 transition-colors dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:shadow-none dark:hover:border-zinc-700 dark:hover:text-white"
             >
               Compare {player.primary_position} Cohort →
             </Link>

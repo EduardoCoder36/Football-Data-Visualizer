@@ -32,11 +32,11 @@ export default async function PlayersDirectoryPage({ searchParams }: PlayersPage
     <div className="min-h-screen text-slate-900 dark:text-neutral-100">
       <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Top Navigation Bar */}
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4 dark:border-zinc-800/80">
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-300/80 pb-4 dark:border-zinc-800/80">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/85 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-950 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300/80 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-400 hover:text-slate-950 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300 dark:shadow-none dark:hover:border-zinc-700 dark:hover:text-white"
             >
               <span>←</span>
               <span>Home</span>
@@ -50,13 +50,13 @@ export default async function PlayersDirectoryPage({ searchParams }: PlayersPage
           <nav aria-label="Quick navigation" className="flex items-center gap-2 text-xs">
             <Link
               href="/v2"
-              className="rounded-lg border border-slate-200 bg-white/80 px-3 py-1.5 font-semibold text-slate-700 hover:border-brand-green-day/40 hover:text-brand-green-day transition-colors dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300"
+              className="rounded-lg border border-slate-300/80 bg-white/95 px-3 py-1.5 font-semibold text-slate-700 shadow-sm hover:border-brand-green-day/50 hover:text-brand-green-day transition-colors dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:shadow-none dark:hover:border-emerald-500/40 dark:hover:text-emerald-300"
             >
               Predictions
             </Link>
             <Link
               href="/visualizer"
-              className="rounded-lg border border-slate-200 bg-white/80 px-3 py-1.5 font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-950 transition-colors dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-white"
+              className="rounded-lg border border-slate-300/80 bg-white/95 px-3 py-1.5 font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:text-slate-950 transition-colors dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:shadow-none dark:hover:border-zinc-700 dark:hover:text-white"
             >
               Visualisations
             </Link>

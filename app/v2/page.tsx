@@ -252,7 +252,7 @@ export default function V2DashboardPage() {
     <main className="min-h-screen px-4 py-8 text-slate-900 sm:px-6 lg:px-8 selection:bg-brand-green selection:text-brand-black dark:text-neutral-100">
       <div className="relative mx-auto max-w-5xl">
         {/* Navigation Breadcrumbs & Top Bar */}
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4 text-xs text-slate-600 dark:border-neutral-800/80 dark:text-neutral-400">
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-300/80 pb-4 text-xs text-slate-600 dark:border-neutral-800/80 dark:text-neutral-400">
           <div className="flex items-center gap-2">
             <Link
               href="/"
@@ -311,7 +311,7 @@ export default function V2DashboardPage() {
         </div>
 
         {/* Dual-Model Comparison Toggle Bar */}
-        <div className="mb-8 rounded-2xl border border-slate-200/90 bg-white/85 p-4 sm:p-5 shadow-sm backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-4 dark:border-neutral-800 dark:bg-neutral-900/60">
+        <div className="mb-8 rounded-2xl border border-slate-300/80 bg-white/95 p-4 sm:p-5 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-4 dark:border-neutral-800 dark:bg-neutral-900/60 dark:shadow-none">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
               <span>⚖️</span>
@@ -353,7 +353,7 @@ export default function V2DashboardPage() {
         {/* Cumulative Accuracy Banner */}
         {cumulativeAccuracy && (
           <div className="mb-8 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-center">
-            <div className="rounded-xl border border-slate-200/90 bg-white/85 p-3.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/40">
+            <div className="rounded-xl border border-slate-300/80 bg-white/95 p-3.5 shadow-sm shadow-slate-900/[0.04] dark:border-neutral-800 dark:bg-neutral-900/40 dark:shadow-none">
               <div className="text-[11px] font-semibold text-slate-600 dark:text-neutral-400 uppercase tracking-wider">
                 Matches Evaluated
               </div>
@@ -362,7 +362,7 @@ export default function V2DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/90 p-3.5 dark:border-emerald-500/20 dark:bg-emerald-950/10">
+            <div className="rounded-xl border border-emerald-300/90 bg-emerald-50/95 p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-emerald-500/20 dark:bg-emerald-950/10 dark:shadow-none">
               <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
                 Top Pick Hit Rate
               </div>
@@ -374,11 +374,11 @@ export default function V2DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-amber-500/30 bg-amber-50/90 p-3.5 dark:border-amber-500/20 dark:bg-amber-950/10">
-              <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+            <div className="rounded-xl border border-amber-300/90 bg-amber-50/95 p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-amber-500/20 dark:bg-amber-950/10 dark:shadow-none">
+              <div className="text-[11px] font-semibold text-amber-800 dark:text-amber-400 uppercase tracking-wider">
                 Double Chance Rate
               </div>
-              <div className="mt-1 text-xl sm:text-2xl font-black text-amber-700 dark:text-amber-400 font-mono">
+              <div className="mt-1 text-xl sm:text-2xl font-black text-amber-800 dark:text-amber-400 font-mono">
                 {cumulativeAccuracy.dcRate}%
               </div>
               <div className="text-[10px] text-slate-600 dark:text-neutral-400 mt-0.5">
@@ -386,7 +386,7 @@ export default function V2DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-sky-500/30 bg-sky-50/90 p-3.5 dark:border-sky-500/20 dark:bg-sky-950/10">
+            <div className="rounded-xl border border-sky-300/90 bg-sky-50/95 p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-sky-500/20 dark:bg-sky-950/10 dark:shadow-none">
               <div className="text-[11px] font-semibold text-sky-700 dark:text-sky-400 uppercase tracking-wider">
                 Next Live Matchweek
               </div>
@@ -416,7 +416,7 @@ export default function V2DashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-2 px-2 scrollbar-thin scrollbar-thumb-neutral-800">
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-2 px-2 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-neutral-800">
             {availableMatchdays.map((gw) => {
               const isSelected = Number(selectedMatchday) === Number(gw);
               const isLive = Number(gw) === Number(earliestUpcomingMatchday);
@@ -434,10 +434,10 @@ export default function V2DashboardPage() {
                     isSelected
                       ? 'bg-brand-green-day text-white shadow-lg shadow-brand-green-day/20 dark:bg-emerald-500 dark:text-neutral-950 dark:shadow-emerald-500/20'
                       : isLive
-                      ? 'bg-white/90 border border-brand-green-day/60 text-brand-green-day hover:bg-emerald-50 dark:bg-neutral-900 dark:border-emerald-500/50 dark:text-emerald-300 dark:hover:bg-neutral-800'
+                      ? 'bg-white/95 border border-brand-green-day/60 text-brand-green-day shadow-sm hover:bg-emerald-50 dark:bg-neutral-900 dark:border-emerald-500/50 dark:text-emerald-300 dark:shadow-none dark:hover:bg-neutral-800'
                       : isPast
-                      ? 'bg-white/80 border border-slate-200 text-slate-700 hover:text-slate-950 hover:bg-white dark:bg-neutral-900/60 dark:border-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:bg-neutral-900'
-                      : 'bg-white/70 border border-slate-200/80 text-slate-600 hover:text-slate-900 hover:bg-white dark:bg-neutral-900/30 dark:border-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-300'
+                      ? 'bg-white/95 border border-slate-300/80 text-slate-700 shadow-sm hover:text-slate-950 hover:bg-white dark:bg-neutral-900/60 dark:border-neutral-800 dark:text-neutral-400 dark:shadow-none dark:hover:text-neutral-200 dark:hover:bg-neutral-900'
+                      : 'bg-white/85 border border-slate-300/70 text-slate-600 hover:text-slate-900 hover:bg-white dark:bg-neutral-900/30 dark:border-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-300'
                   }`}
                 >
                   <span>GW {gw}</span>
@@ -495,7 +495,7 @@ export default function V2DashboardPage() {
         {/* Matches Grid */}
         <div className="space-y-4">
           {isLoadingGw && filteredMatches.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/90 bg-white/85 p-12 text-center shadow-sm dark:border-neutral-800 dark:bg-neutral-900/30">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-300/80 bg-white/95 p-12 text-center shadow-sm shadow-slate-900/[0.04] dark:border-neutral-800 dark:bg-neutral-900/30 dark:shadow-none">
               <div className="h-7 w-7 animate-spin rounded-full border-2 border-brand-green-day dark:border-emerald-500 border-t-transparent mb-3" />
               <p className="text-sm text-slate-800 dark:text-neutral-300 font-medium">
                 Loading Gameweek {selectedMatchday} fixtures...
@@ -523,7 +523,7 @@ export default function V2DashboardPage() {
               );
             })
           ) : (
-            <div className="rounded-2xl border border-slate-200/90 bg-white/85 p-12 text-center text-sm text-slate-600 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/30 dark:text-neutral-400">
+            <div className="rounded-2xl border border-slate-300/80 bg-white/95 p-12 text-center text-sm text-slate-600 shadow-sm shadow-slate-900/[0.04] dark:border-neutral-800 dark:bg-neutral-900/30 dark:text-neutral-400 dark:shadow-none">
               {gwError ? (
                 <div className="text-rose-700 dark:text-rose-400">
                   <p className="font-bold">Error loading Gameweek {selectedMatchday} fixtures</p>
@@ -537,7 +537,7 @@ export default function V2DashboardPage() {
         </div>
 
         {/* Methodology Notes Footer */}
-        <footer className="mt-16 border-t border-slate-200/80 pt-8 text-center text-xs text-slate-600 space-y-2 dark:border-neutral-900 dark:text-neutral-400">
+        <footer className="mt-16 border-t border-slate-300/80 pt-8 text-center text-xs text-slate-600 space-y-2 dark:border-neutral-900 dark:text-neutral-400">
           <p>
             V2 Multi-Pillar Tactical Engine • Calibrated Softmax • Form Weighting (
             <code className="text-slate-800 dark:text-neutral-400">λ = 0.90</code>)
