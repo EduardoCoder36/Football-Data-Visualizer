@@ -2,11 +2,12 @@
 scripts/compute_tactical_profiles_v2.py
 
 V2 Tactical Engine - Step 2 (Calibrated): Compute V2 Tactical Profiles from Raw Stats
-Reads aggregated records from Supabase table `team_raw_stats`,
-applies calibrated possession-normalized feature engineering (with clamped factors),
-assigns static quality baseline ratings (floor and ceiling constants),
-scales the 4 attacking and 4 defensive pillars onto a 0-100 percentile/min-max distribution,
-and upserts the result into `team_tactical_profiles_v2`.
+Reads aggregated records from Supabase table `team_raw_stats` and per-match xG/xGA
+history from `match_raw_stats`, applies calibrated possession-normalized feature
+engineering (with clamped factors), computes dynamic stats-driven floor and ceiling
+ratings on a [50, 100] Premier League scale (with [50, 70] promoted/0-match prior),
+scales the 4 attacking and 4 defensive pillars onto a 0-100 percentile/min-max
+distribution, and upserts the result into `team_tactical_profiles_v2`.
 
 Safe: Does NOT modify or delete legacy `team_tactical_profiles` or `match_predictions`.
 """
@@ -15,7 +16,7 @@ import os
 import sys
 import logging
 from datetime import datetime, timezone
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Tuple
 
 import dotenv
 import numpy as np
@@ -49,62 +50,191 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 
 # ---------------------------------------------------------------------------
-# 2. Canonical Quality Anchors (Static Baseline Ratings)
+# 2. Dynamic Floor & Ceiling Quality Engine ([50.0, 100.0] Scale)
 # ---------------------------------------------------------------------------
-STATIC_QUALITY_ANCHORS: Dict[str, Dict[str, float]] = {
-    "Arsenal": {"floor": 75, "ceiling": 93},
-    "Aston Villa": {"floor": 49, "ceiling": 82},
-    "Bournemouth": {"floor": 47, "ceiling": 85},
-    "AFC Bournemouth": {"floor": 47, "ceiling": 85},
-    "Brentford": {"floor": 65, "ceiling": 85},
-    "Brighton": {"floor": 62, "ceiling": 87},
-    "Brighton & Hove Albion": {"floor": 62, "ceiling": 87},
-    "Brighton Hove": {"floor": 62, "ceiling": 87},
-    "Brighton and Hove Albion": {"floor": 62, "ceiling": 87},
-    "Chelsea": {"floor": 55, "ceiling": 89},
-    "Crystal Palace": {"floor": 52, "ceiling": 67},
-    "Everton": {"floor": 58, "ceiling": 67},
-    "Fulham": {"floor": 40, "ceiling": 63},
-    "Ipswich": {"floor": 35, "ceiling": 66},
-    "Ipswich Town": {"floor": 35, "ceiling": 66},
-    "Liverpool": {"floor": 63, "ceiling": 86},
-    "Manchester City": {"floor": 73, "ceiling": 95},
-    "Man City": {"floor": 73, "ceiling": 95},
-    "Manchester United": {"floor": 49, "ceiling": 77},
-    "Manchester Utd": {"floor": 49, "ceiling": 77},
-    "Man United": {"floor": 49, "ceiling": 77},
-    "Newcastle United": {"floor": 53, "ceiling": 76},
-    "Newcastle": {"floor": 53, "ceiling": 76},
-    "Nottingham Forest": {"floor": 50, "ceiling": 69},
-    "Nottingham": {"floor": 50, "ceiling": 69},
-    "Nott'm Forest": {"floor": 50, "ceiling": 69},
-    "Tottenham": {"floor": 44, "ceiling": 73},
-    "Tottenham Hotspur": {"floor": 44, "ceiling": 73},
-    "Spurs": {"floor": 44, "ceiling": 73},
-    "Hull": {"floor": 42, "ceiling": 64},
-    "Hull City": {"floor": 42, "ceiling": 64},
-    "Coventry": {"floor": 46, "ceiling": 67},
-    "Coventry City": {"floor": 46, "ceiling": 67},
-    "Leeds": {"floor": 64, "ceiling": 76},
-    "Leeds United": {"floor": 64, "ceiling": 76},
-    "Sunderland": {"floor": 48, "ceiling": 62},
+PRIOR_FLOOR = 50.0
+PRIOR_CEILING = 70.0
+PRIOR_SHRINKAGE_K = 6.0
+
+TEAM_ALIASES: Dict[str, str] = {
+    "arsenal fc": "Arsenal",
+    "aston villa fc": "Aston Villa",
+    "afc bournemouth": "Bournemouth",
+    "brentford fc": "Brentford",
+    "brighton hove": "Brighton & Hove Albion",
+    "brighton and hove albion": "Brighton & Hove Albion",
+    "brighton & hove albion fc": "Brighton & Hove Albion",
+    "chelsea fc": "Chelsea",
+    "coventry": "Coventry City",
+    "coventry city fc": "Coventry City",
+    "crystal palace fc": "Crystal Palace",
+    "everton fc": "Everton",
+    "fulham fc": "Fulham",
+    "hull": "Hull City",
+    "hull city afc": "Hull City",
+    "ipswich": "Ipswich Town",
+    "ipswich town fc": "Ipswich Town",
+    "leeds": "Leeds United",
+    "leeds united fc": "Leeds United",
+    "liverpool fc": "Liverpool",
+    "man city": "Manchester City",
+    "manchester city fc": "Manchester City",
+    "man united": "Manchester United",
+    "manchester utd": "Manchester United",
+    "manchester united fc": "Manchester United",
+    "newcastle": "Newcastle United",
+    "newcastle united fc": "Newcastle United",
+    "nottingham": "Nottingham Forest",
+    "nott'm forest": "Nottingham Forest",
+    "nottingham forest fc": "Nottingham Forest",
+    "sunderland afc": "Sunderland",
+    "tottenham": "Tottenham Hotspur",
+    "tottenham hotspur fc": "Tottenham Hotspur",
+    "spurs": "Tottenham Hotspur",
 }
 
 
-def get_static_quality_anchors(team_name: str) -> Dict[str, float]:
-    """Retrieve static floor and ceiling anchors for a club."""
-    if team_name in STATIC_QUALITY_ANCHORS:
-        return STATIC_QUALITY_ANCHORS[team_name]
+def normalize_team_name(name: str) -> str:
+    clean = (name or "").strip()
+    lower = clean.lower()
+    if lower in TEAM_ALIASES:
+        return TEAM_ALIASES[lower]
+    return clean
 
-    team_clean = team_name.strip().lower()
-    for key, val in STATIC_QUALITY_ANCHORS.items():
-        if key.lower() == team_clean:
-            return val
 
-    logger.warning(
-        f"No static quality anchors found for team '{team_name}'. Using default [50.0, 70.0]."
+def _map_to_scale(
+    value: float,
+    in_low: float,
+    in_high: float,
+    out_low: float = 50.0,
+    out_high: float = 100.0,
+) -> float:
+    """Linearly maps `value` from [in_low, in_high] onto [out_low, out_high], clamped to [50, 100]."""
+    if in_high == in_low:
+        mapped = (out_low + out_high) / 2.0
+    else:
+        ratio = (value - in_low) / (in_high - in_low)
+        mapped = out_low + ratio * (out_high - out_low)
+    return max(50.0, min(100.0, mapped))
+
+
+def fetch_current_season_match_xg(seasons: List[str]) -> Dict[str, List[Tuple[float, float]]]:
+    """
+    Fetches current-season Premier League per-match expected_goals rows from
+    `match_raw_stats` and pairs opponents by `fixture_id` to build per-club
+    `(xg, xga)` history lists.
+    """
+    season_variants = set()
+    for s in seasons:
+        s_str = str(s).strip()
+        if s_str:
+            season_variants.add(s_str)
+            season_variants.add(s_str.replace("-", "/"))
+            season_variants.add(s_str.replace("/", "-"))
+
+    try:
+        res = (
+            supabase.table("match_raw_stats")
+            .select("fixture_id,team_name,opponent_name,expected_goals,competition_code,season")
+            .eq("competition_code", "PL")
+            .limit(2000)
+            .execute()
+        )
+        rows = res.data or []
+    except Exception as e:
+        logger.warning(f"Could not query 'match_raw_stats' for per-match xG extremes: {e}")
+        return {}
+
+    by_fixture: Dict[Any, List[Dict[str, Any]]] = {}
+    for row in rows:
+        row_season = str(row.get("season") or "").strip()
+        if season_variants and row_season and row_season not in season_variants:
+            continue
+        fid = row.get("fixture_id")
+        if fid is None or row.get("expected_goals") is None:
+            continue
+        by_fixture.setdefault(fid, []).append(row)
+
+    per_team: Dict[str, List[Tuple[float, float]]] = {}
+    for fid, pair in by_fixture.items():
+        if len(pair) != 2:
+            continue
+        r0, r1 = pair[0], pair[1]
+        try:
+            xg0 = float(r0["expected_goals"])
+            xg1 = float(r1["expected_goals"])
+        except (TypeError, ValueError):
+            continue
+        t0 = normalize_team_name(str(r0.get("team_name") or ""))
+        t1 = normalize_team_name(str(r1.get("team_name") or ""))
+        if t0:
+            per_team.setdefault(t0, []).append((xg0, xg1))
+        if t1:
+            per_team.setdefault(t1, []).append((xg1, xg0))
+
+    logger.info(
+        f"Loaded per-match xG/xGA history for {len(per_team)} clubs from 'match_raw_stats'."
     )
-    return {"floor": 50.0, "ceiling": 70.0}
+    return per_team
+
+
+def compute_dynamic_floor_ceiling(
+    matches_played: int,
+    npxg: float,
+    npxga: float,
+    match_xg_pairs: List[Tuple[float, float]],
+) -> Tuple[float, float]:
+    """
+    Computes dynamic (floor, ceiling) ratings on [50.0, 100.0]:
+      - Floor blends worst single-match (xG, xGA) performance and rolling season xGA/match.
+      - Ceiling blends best single-match (xG, xGA) performance and rolling season xG/match.
+      - Promoted / 0-match clubs default to (50.0, 70.0) and smoothly shrink as matches grow.
+      - Guarantees 50.0 <= floor <= ceiling <= 100.0.
+    """
+    if matches_played <= 0:
+        return PRIOR_FLOOR, PRIOR_CEILING
+
+    mp = float(matches_played)
+    xga_per_match = max(0.0, float(npxga) / mp)
+    xg_per_match = max(0.0, float(npxg) / mp)
+
+    # 1. Rolling accumulated xGA -> Floor component (lower xGA conceded -> higher floor)
+    rolling_xga_floor = _map_to_scale(xga_per_match, 2.20, 0.55, 50.0, 94.0)
+
+    # 2. Rolling accumulated xG -> Ceiling component (higher xG created -> higher ceiling)
+    rolling_xg_ceiling = _map_to_scale(xg_per_match, 0.65, 2.50, 56.0, 98.0)
+
+    # 3. Single-match extremes from rolling current-season match history
+    if match_xg_pairs:
+        worst_diff = min(xg - xga for xg, xga in match_xg_pairs)
+        worst_xga = max(xga for _, xga in match_xg_pairs)
+        worst_diff_score = _map_to_scale(worst_diff, -3.20, 0.40, 50.0, 90.0)
+        worst_xga_score = _map_to_scale(worst_xga, 3.80, 0.60, 50.0, 90.0)
+        worst_match_floor = 0.65 * worst_diff_score + 0.35 * worst_xga_score
+
+        best_diff = max(xg - xga for xg, xga in match_xg_pairs)
+        best_xg = max(xg for xg, _ in match_xg_pairs)
+        best_diff_score = _map_to_scale(best_diff, 0.00, 3.60, 60.0, 98.0)
+        best_xg_score = _map_to_scale(best_xg, 1.00, 3.80, 60.0, 98.0)
+        best_match_ceiling = 0.65 * best_diff_score + 0.35 * best_xg_score
+    else:
+        worst_match_floor = rolling_xga_floor
+        best_match_ceiling = rolling_xg_ceiling
+
+    raw_floor = 0.40 * worst_match_floor + 0.60 * rolling_xga_floor
+    raw_ceiling = 0.40 * best_match_ceiling + 0.60 * rolling_xg_ceiling
+
+    # Smooth Bayesian shrinkage from [50.0, 70.0] promoted default toward live stats
+    weight = mp / (mp + PRIOR_SHRINKAGE_K)
+    floor_val = PRIOR_FLOOR * (1.0 - weight) + raw_floor * weight
+    ceiling_val = PRIOR_CEILING * (1.0 - weight) + raw_ceiling * weight
+
+    floor_val = round(max(50.0, min(100.0, floor_val)), 2)
+    ceiling_val = round(max(50.0, min(100.0, ceiling_val)), 2)
+    if ceiling_val < floor_val:
+        ceiling_val = floor_val
+
+    return floor_val, ceiling_val
 
 
 # ---------------------------------------------------------------------------
@@ -233,15 +363,27 @@ def compute_tactical_profiles_v2() -> List[Dict[str, Any]]:
     ).round(2)
 
     # -----------------------------------------------------------------------
-    # C. Static Quality Anchors (Floor & Ceiling Baseline Ratings)
+    # C. Dynamic Stats-Driven Quality Ratings (Floor & Ceiling on [50, 100])
     # -----------------------------------------------------------------------
+    seasons = [str(s) for s in df["season"].dropna().unique().tolist()]
+    match_xg_by_team = fetch_current_season_match_xg(seasons)
+
     floors = []
     ceilings = []
     for _, row in df.iterrows():
-        team_name = str(row["team"])
-        anchors = get_static_quality_anchors(team_name)
-        floors.append(float(anchors["floor"]))
-        ceilings.append(float(anchors["ceiling"]))
+        team_name = normalize_team_name(str(row["team"]))
+        matches_played = int(row.get("matches_played") or 0)
+        npxg = float(row.get("npxg") or 0.0)
+        npxga = float(row.get("npxga") or 0.0)
+        pairs = match_xg_by_team.get(team_name, [])
+        dyn_floor, dyn_ceiling = compute_dynamic_floor_ceiling(
+            matches_played=matches_played,
+            npxg=npxg,
+            npxga=npxga,
+            match_xg_pairs=pairs,
+        )
+        floors.append(dyn_floor)
+        ceilings.append(dyn_ceiling)
 
     floor = pd.Series(floors, index=df.index, dtype=float)
     ceiling = pd.Series(ceilings, index=df.index, dtype=float)
