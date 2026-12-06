@@ -4,10 +4,10 @@
 
 ## Up Next
 - [005-automated-player-stats-sync](specs/005-automated-player-stats-sync.md) — Automate nightly post-matchday player stats sync (FPL + Understat + API-Football) to `dev` schema with partial-update resilience and error alerting
-- [008-dynamic-floor-ceiling-ratings](specs/008-dynamic-floor-ceiling-ratings.md) — Replace hardcoded floor/ceiling anchors with dynamic stats-driven ratings (50–100 scale, 50–70 promoted default) fed into V2 predictions
 - [009-match-telemetry-cards](specs/009-match-telemetry-cards.md) — Add telemetry-style Match Cards (6 KPIs + 4 Recharts charts), a `/matches` Gameweek Explorer with expandable cards & metrics table, and a featured card on the Home page
 
 ## Completed
+- [008-dynamic-floor-ceiling-ratings](done/008-dynamic-floor-ceiling-ratings.md) — Replace hardcoded floor/ceiling anchors with dynamic stats-driven ratings (50–100 scale, 50–70 promoted default) fed into V2 predictions
 - [007-navigation-alignment-and-prediction-scroller](done/007-navigation-alignment-and-prediction-scroller.md) — Unify page navigation into SiteHeader (with Home button), remove redundant in-page nav bars (except player profiles), discontinue Legacy V1 access, and auto-center the current week in the V2 matchweek scroller
 - [006-trajectory-rolling-8-zoom](done/006-trajectory-rolling-8-zoom.md) — Add a Rolling 8-match zoom option (3-way segmented control with Y-axis auto-scaling) to TrajectoryChart in both Comparison and Team Metrics modes
 - [004-player-likeness-pixel-avatars](done/004-player-likeness-pixel-avatars.md) — Replace randomized DiceBear faces with pixelated real-player likeness portraits in club kit colours (with club-coloured fallback)
