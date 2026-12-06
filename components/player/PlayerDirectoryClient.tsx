@@ -367,6 +367,7 @@ export const PlayerDirectoryClient: React.FC<PlayerDirectoryClientProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <RegenAvatar
+                      fplId={player.fpl_id}
                       faceSeed={player.face_seed || player.web_name || 'player'}
                       fallbackName={player.web_name}
                       size={56}

@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import GenericTeamCrest, { getClubCrestStyle } from '@/components/analytics/GenericTeamCrest';
 
 export interface RegenAvatarProps {
+  fplId?: number | null;
+  portraitUrl?: string | null;
   faceSeed?: string | null;
   fallbackName?: string;
   size?: number;
@@ -19,7 +21,11 @@ export interface RegenAvatarProps {
   className?: string;
 }
 
+type AvatarStage = 'portrait' | 'dicebear' | 'monogram';
+
 export const RegenAvatar: React.FC<RegenAvatarProps> = ({
+  fplId = null,
+  portraitUrl = null,
   faceSeed,
   fallbackName,
   size = 96,
@@ -30,18 +36,39 @@ export const RegenAvatar: React.FC<RegenAvatarProps> = ({
   priority = false,
   className = '',
 }) => {
-  const [hasError, setHasError] = useState(false);
-
   const safeSeed =
     (typeof faceSeed === 'string' && faceSeed.trim().length > 0
       ? faceSeed.trim()
       : fallbackName?.trim()) || 'player';
-  const avatarUrl = `https://api.dicebear.com/7.x/pixel-art/svg?seed=${encodeURIComponent(safeSeed)}&size=${size || 96}`;
+  const dicebearUrl = `https://api.dicebear.com/7.x/pixel-art/svg?seed=${encodeURIComponent(safeSeed)}&size=${size || 96}`;
 
   const crestStyle = team ? getClubCrestStyle(team) : null;
   const primaryAccent = crestStyle?.primary || teamColor || '#10b981';
+  const secondaryAccent = crestStyle?.secondary || '#0f172a';
   const trimAccent = crestStyle?.trim || primaryAccent;
   const badgeSize = Math.max(18, Math.round(size * 0.32));
+
+  const resolvedPortraitUrl =
+    portraitUrl && portraitUrl.trim().length > 0
+      ? portraitUrl.trim()
+      : typeof fplId === 'number' && Number.isInteger(fplId) && fplId > 0
+        ? `/api/avatars/${fplId}?primary=${encodeURIComponent(primaryAccent)}&secondary=${encodeURIComponent(secondaryAccent)}&trim=${encodeURIComponent(trimAccent)}`
+        : null;
+
+  const [stage, setStage] = useState<AvatarStage>(resolvedPortraitUrl ? 'portrait' : 'dicebear');
+
+  useEffect(() => {
+    setStage(resolvedPortraitUrl ? 'portrait' : 'dicebear');
+  }, [resolvedPortraitUrl, safeSeed]);
+
+  const activeSrc = stage === 'portrait' && resolvedPortraitUrl ? resolvedPortraitUrl : dicebearUrl;
+
+  const handleImageError = () => {
+    setStage((prev) => {
+      if (prev === 'portrait') return 'dicebear';
+      return 'monogram';
+    });
+  };
 
   return (
     <div
@@ -74,23 +101,29 @@ export const RegenAvatar: React.FC<RegenAvatarProps> = ({
           }}
         />
 
-        {!hasError ? (
+        {stage !== 'monogram' ? (
           <img
-            src={avatarUrl}
+            src={activeSrc}
             alt={alt}
             width={size}
             height={size}
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
-            onError={() => setHasError(true)}
+            onError={handleImageError}
             className="relative z-10 h-full w-full object-contain p-1 [image-rendering:pixelated]"
+            style={
+              stage === 'dicebear'
+                ? { backgroundColor: `${primaryAccent}22` }
+                : undefined
+            }
           />
         ) : (
           <div
             aria-hidden="true"
-            className="relative z-10 flex h-full w-full items-center justify-center font-mono text-xs font-bold uppercase text-zinc-500"
+            className="relative z-10 flex h-full w-full items-center justify-center font-mono text-xs font-bold uppercase text-slate-700 dark:text-zinc-300"
+            style={{ backgroundColor: `${primaryAccent}22` }}
           >
-            FM
+            {(fallbackName || 'FM').slice(0, 2)}
           </div>
         )}
 
