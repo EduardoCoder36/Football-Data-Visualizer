@@ -108,43 +108,45 @@ export default function PredictionsPage() {
   }, [filteredMatches, isPastRound]);
 
   return (
-    <main className="min-h-screen bg-neutral-950 px-4 py-12 text-neutral-100 sm:px-6 lg:px-8">
+    <main className="min-h-screen px-4 py-8 text-slate-900 sm:px-6 lg:px-8 dark:text-neutral-100">
       <div className="mx-auto max-w-4xl">
         {/* Navigation Breadcrumb */}
-        <div className="mb-8 flex items-center justify-between text-xs text-neutral-400 border-b border-neutral-900 pb-4">
+        <div className="mb-8 flex items-center justify-between text-xs text-slate-600 border-b border-slate-200/80 pb-4 dark:text-neutral-400 dark:border-neutral-800/80">
           <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="flex items-center gap-1.5 font-medium text-neutral-300 hover:text-white transition-colors"
+              className="flex items-center gap-1.5 font-medium text-slate-700 hover:text-brand-green-day transition-colors dark:text-neutral-300 dark:hover:text-white"
             >
               <span>←</span>
-              <span>Engine Hub</span>
+              <span>Home</span>
             </Link>
-            <span className="text-neutral-700">/</span>
-            <span className="text-neutral-200 font-semibold">Match Predictions</span>
+            <span className="text-slate-300 dark:text-neutral-700">/</span>
+            <span className="text-slate-900 font-semibold dark:text-neutral-200">
+              Legacy V1 Predictions
+            </span>
           </div>
           <div className="flex items-center gap-4">
             <Link
-              href="/players"
-              className="text-neutral-400 hover:text-blue-400 transition-colors"
+              href="/v2"
+              className="text-slate-600 hover:text-brand-green-day transition-colors dark:text-neutral-400 dark:hover:text-emerald-400"
             >
-              Player Profiles →
+              Predictions V2 →
             </Link>
             <Link
               href="/visualizer"
-              className="text-neutral-400 hover:text-emerald-400 transition-colors"
+              className="text-slate-600 hover:text-brand-green-day transition-colors dark:text-neutral-400 dark:hover:text-emerald-400"
             >
-              Trajectory Visualizer →
+              Visualisations →
             </Link>
           </div>
         </div>
 
         {/* Header Section */}
         <div className="mb-8 text-center sm:text-left">
-          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            Match Predictions
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
+            Match Predictions (Legacy V1)
           </h1>
-          <p className="mt-2 text-base text-neutral-400">
+          <p className="mt-2 text-base text-slate-600 dark:text-neutral-400">
             18-month rolling performance baselines, Rock-Paper-Scissors tactical clash modifiers,
             and calibrated Softmax probabilities.
           </p>
@@ -153,7 +155,7 @@ export default function PredictionsPage() {
         {/* Horizontal Scrollable Gameweek Pill Selector */}
         {availableGameweeks.length > 0 && (
           <div className="mb-6">
-            <div className="mb-2 flex items-center justify-between text-xs font-medium text-neutral-400">
+            <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-neutral-400">
               <span>Select Matchweek</span>
               <span>
                 {filteredMatches.length} {isPastRound ? 'Completed Matches' : 'Fixtures'}
@@ -173,8 +175,8 @@ export default function PredictionsPage() {
                     onClick={() => setSelectedGameweek(gw)}
                     className={`relative flex-shrink-0 flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all ${
                       isSelected
-                        ? 'bg-emerald-500 text-neutral-950 shadow-md shadow-emerald-500/20'
-                        : 'bg-neutral-900 border border-neutral-800 text-neutral-400 hover:border-neutral-700 hover:text-neutral-100'
+                        ? 'bg-brand-green-day text-white shadow-md shadow-brand-green-day/20 dark:bg-emerald-500 dark:text-neutral-950 dark:shadow-emerald-500/20'
+                        : 'bg-white/85 border border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-950 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-400 dark:hover:border-neutral-700 dark:hover:text-neutral-100'
                     }`}
                   >
                     <span>GW {gw}</span>
@@ -182,15 +184,15 @@ export default function PredictionsPage() {
                       <span
                         className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${
                           isSelected
-                            ? 'bg-neutral-950/20 text-neutral-950'
-                            : 'bg-emerald-500/20 text-emerald-400'
+                            ? 'bg-white/25 text-white dark:bg-neutral-950/20 dark:text-neutral-950'
+                            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400'
                         }`}
                       >
                         Live
                       </span>
                     )}
                     {isPast && !isSelected && (
-                      <span className="text-[10px] text-neutral-500 font-mono">✓</span>
+                      <span className="text-[10px] text-slate-500 dark:text-neutral-500 font-mono">✓</span>
                     )}
                   </button>
                 );
@@ -201,14 +203,14 @@ export default function PredictionsPage() {
 
         {/* Dynamic Contextual Banners */}
         {isFutureRound && (
-          <div className="mb-8 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:p-5 text-amber-200 backdrop-blur-sm">
+          <div className="mb-8 rounded-xl border border-amber-300/90 bg-amber-50/95 p-4 sm:p-5 text-amber-900 backdrop-blur-sm dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             <div className="flex items-start gap-3">
               <span className="text-xl sm:text-2xl flex-shrink-0">⚠️</span>
               <div>
-                <h4 className="text-sm sm:text-base font-bold text-amber-100">
+                <h4 className="text-sm sm:text-base font-bold text-amber-950 dark:text-amber-100">
                   Future Projections
                 </h4>
-                <p className="mt-1 text-xs sm:text-sm text-amber-200/90 leading-relaxed">
+                <p className="mt-1 text-xs sm:text-sm text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
                   These ratings are calculated from current 18-month rolling baselines.
                   Probabilities will dynamically recalculate as intermediate matchday results are
                   completed.
@@ -219,25 +221,25 @@ export default function PredictionsPage() {
         )}
 
         {isPastRound && accuracyStats && (
-          <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5 backdrop-blur-sm">
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300/90 bg-emerald-50/95 p-4 sm:p-5 backdrop-blur-sm dark:border-emerald-500/30 dark:bg-emerald-500/10">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-base">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-200/80 text-emerald-800 font-bold text-base dark:bg-emerald-500/20 dark:text-emerald-400">
                 ✓
               </div>
               <div>
-                <p className="text-xs uppercase font-semibold tracking-wider text-emerald-400">
+                <p className="text-xs uppercase font-semibold tracking-wider text-emerald-800 dark:text-emerald-400">
                   Gameweek {selectedGameweek} Historical Performance
                 </p>
-                <h4 className="text-base sm:text-lg font-bold text-white">
+                <h4 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                   Model Record: {accuracyStats.hits}/{accuracyStats.total} Top-Pick Hits (
                   {accuracyStats.hitRate}%)
                 </h4>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="rounded-lg bg-neutral-900/80 border border-neutral-700/60 px-3 py-1.5 text-xs text-neutral-300">
+              <span className="rounded-lg bg-white/90 border border-slate-200 px-3 py-1.5 text-xs text-slate-700 dark:bg-neutral-900/80 dark:border-neutral-700/60 dark:text-neutral-300">
                 Double Chance:{' '}
-                <strong className="text-amber-400 font-semibold">
+                <strong className="text-amber-700 dark:text-amber-400 font-semibold">
                   {accuracyStats.doubleChanceHits}/{accuracyStats.total}
                 </strong>{' '}
                 ({accuracyStats.dcRate}%)
@@ -247,26 +249,26 @@ export default function PredictionsPage() {
         )}
 
         {isLiveRound && !loading && (
-          <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 backdrop-blur-sm">
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white/85 p-4 shadow-sm backdrop-blur-sm dark:border-neutral-800 dark:bg-neutral-900/60">
             <div className="flex items-center gap-2.5">
               <span className="relative flex h-2.5 w-2.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-brand-green-day dark:bg-emerald-500" />
               </span>
-              <span className="text-sm font-semibold text-neutral-200">
+              <span className="text-sm font-semibold text-slate-900 dark:text-neutral-200">
                 Active Matchweek (Gameweek {selectedGameweek}):{' '}
-                <span className="font-normal text-neutral-400">Upcoming Fixtures Projected</span>
+                <span className="font-normal text-slate-600 dark:text-neutral-400">Upcoming Fixtures Projected</span>
               </span>
             </div>
-            <span className="text-xs text-neutral-400 font-medium">
-              Calibrated Softmax & RPS Modifiers
+            <span className="text-xs text-slate-600 dark:text-neutral-400 font-medium">
+              Calibrated Softmax &amp; RPS Modifiers
             </span>
           </div>
         )}
 
         {/* Prediction Cards Grid */}
         {loading ? (
-          <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-12 text-center text-neutral-400">
+          <div className="rounded-xl border border-slate-200/90 bg-white/85 p-12 text-center text-slate-600 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/40 dark:text-neutral-400">
             Loading Match Predictions...
           </div>
         ) : (
@@ -278,7 +280,7 @@ export default function PredictionsPage() {
             </div>
 
             {filteredMatches.length === 0 && (
-              <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-8 text-center text-neutral-400">
+              <div className="rounded-xl border border-slate-200/90 bg-white/85 p-8 text-center text-slate-600 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/40 dark:text-neutral-400">
                 No fixtures found for Gameweek {selectedGameweek}.
               </div>
             )}

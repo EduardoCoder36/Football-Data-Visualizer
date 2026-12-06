@@ -1,12 +1,32 @@
 import '@/styles/globals.css';
 import React from 'react';
 import type { Metadata } from 'next';
+import { ThemeProvider } from '@/components/theme/ThemeProvider';
+import { StadiumBackdrop } from '@/components/layout/StadiumBackdrop';
+import { SiteHeader } from '@/components/layout/SiteHeader';
 
 export const metadata: Metadata = {
-  title: 'Premier League Tactical Analytics & Simulation Engine',
+  title: 'SplitPitch — Every matchday, measured against history',
   description:
-    'Form-weighted multi-pillar clash models, 18-month recency-decay baselines, FM 1–100 player attribute scouting, and calibrated Softmax probability forecasting.',
+    'SplitPitch delivers Premier League trajectory visualisations, matchday predictions, and player stats — every matchday, measured against history.',
 };
+
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var stored = localStorage.getItem('splitpitch-theme');
+    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var resolved = (stored === 'light' || stored === 'dark') ? stored : (prefersDark ? 'dark' : 'light');
+    var root = document.documentElement;
+    root.classList.toggle('dark', resolved === 'dark');
+    root.classList.toggle('light', resolved === 'light');
+    var meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.content = (stored === 'light' || stored === 'dark') ? stored : 'light dark';
+    }
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -14,9 +34,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark">
-      <body className="bg-zinc-950 text-zinc-100 min-h-screen antialiased selection:bg-emerald-500 selection:text-neutral-950">
-        {children}
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <meta name="color-scheme" content="light dark" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen antialiased text-slate-900 selection:bg-brand-green selection:text-brand-black dark:text-slate-100">
+        <ThemeProvider>
+          <StadiumBackdrop />
+          <SiteHeader />
+          <div className="relative">{children}</div>
+        </ThemeProvider>
       </body>
     </html>
   );

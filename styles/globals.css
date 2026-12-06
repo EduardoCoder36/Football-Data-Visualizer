@@ -2,16 +2,119 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light dark;
+
+  /* Raw SplitPitch Brand Tokens */
+  --sp-pitch-black: #0D1117;
+  --sp-dark-stadium: #161B22;
+  --sp-analytics-green: #00C853;
+  --sp-analytics-green-day: #00A846;
+  --sp-baseline-cyan: #00D2FC;
+  --sp-baseline-cyan-day: #0284C7;
+  --sp-sky: #E8F5FE;
+  --sp-canvas-light: #F6FBF8;
+  --sp-turf-tint: #EEF7F1;
+  --sp-ink-light: #0F172A;
+  --sp-ink-muted-light: #475569;
+  --sp-ink-dark: #F8FAFC;
+  --sp-ink-muted-dark: #94A3B8;
+  --sp-surface-light: rgba(255, 255, 255, 0.85);
+  --sp-surface-dark: rgba(22, 27, 34, 0.82);
+  --sp-border-light: rgba(203, 213, 225, 0.8);
+  --sp-border-dark: rgba(48, 54, 61, 0.85);
+
+  /* Semantic Theme Tokens (Light default + fallback) */
+  --sp-bg: var(--sp-canvas-light);
+  --sp-fg: var(--sp-ink-light);
+  --sp-fg-muted: var(--sp-ink-muted-light);
+  --sp-surface: var(--sp-surface-light);
+  --sp-border: var(--sp-border-light);
+  --sp-accent-green: var(--sp-analytics-green-day);
+  --sp-accent-cyan: var(--sp-baseline-cyan-day);
+
+  accent-color: var(--sp-accent-green);
+}
+
+/* Reflect explicit <meta name="color-scheme"> overrides into CSS */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+/* Fallback for browsers without light-dark() when following OS preference */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --sp-bg: var(--sp-pitch-black);
+    --sp-fg: var(--sp-ink-dark);
+    --sp-fg-muted: var(--sp-ink-muted-dark);
+    --sp-surface: var(--sp-surface-dark);
+    --sp-border: var(--sp-border-dark);
+    --sp-accent-green: var(--sp-analytics-green);
+    --sp-accent-cyan: var(--sp-baseline-cyan);
+  }
+}
+
+/* Explicit Tailwind .dark / .light class hooks */
+:root.dark {
+  color-scheme: dark;
+  --sp-bg: var(--sp-pitch-black);
+  --sp-fg: var(--sp-ink-dark);
+  --sp-fg-muted: var(--sp-ink-muted-dark);
+  --sp-surface: var(--sp-surface-dark);
+  --sp-border: var(--sp-border-dark);
+  --sp-accent-green: var(--sp-analytics-green);
+  --sp-accent-cyan: var(--sp-baseline-cyan);
+}
+
+:root.light {
+  color-scheme: light;
+  --sp-bg: var(--sp-canvas-light);
+  --sp-fg: var(--sp-ink-light);
+  --sp-fg-muted: var(--sp-ink-muted-light);
+  --sp-surface: var(--sp-surface-light);
+  --sp-border: var(--sp-border-light);
+  --sp-accent-green: var(--sp-analytics-green-day);
+  --sp-accent-cyan: var(--sp-baseline-cyan-day);
+}
+
+/* Progressive enhancement with CSS light-dark() */
+@supports (color: light-dark(white, black)) {
+  :root {
+    --sp-bg: light-dark(var(--sp-canvas-light), var(--sp-pitch-black));
+    --sp-fg: light-dark(var(--sp-ink-light), var(--sp-ink-dark));
+    --sp-fg-muted: light-dark(var(--sp-ink-muted-light), var(--sp-ink-muted-dark));
+    --sp-surface: light-dark(var(--sp-surface-light), var(--sp-surface-dark));
+    --sp-border: light-dark(var(--sp-border-light), var(--sp-border-dark));
+    --sp-accent-green: light-dark(var(--sp-analytics-green-day), var(--sp-analytics-green));
+    --sp-accent-cyan: light-dark(var(--sp-baseline-cyan-day), var(--sp-baseline-cyan));
+  }
+}
+
 html,
 body {
   padding: 0;
   margin: 0;
-  background-color: #09090b;
-  color: #f4f4f5;
+  background-color: var(--sp-bg);
+  color: var(--sp-fg);
   font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen,
     Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
 }
 
 * {
   box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

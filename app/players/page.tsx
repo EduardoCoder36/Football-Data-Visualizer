@@ -29,42 +29,36 @@ export default async function PlayersDirectoryPage({ searchParams }: PlayersPage
   });
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100">
-      {/* Ambient Background Glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(16,185,129,0.14),rgba(255,255,255,0))]"
-      />
-
+    <div className="min-h-screen text-slate-900 dark:text-neutral-100">
       <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Top Navigation Bar */}
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80 pb-4">
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4 dark:border-zinc-800/80">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-zinc-700 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/85 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-950 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-white"
             >
               <span>←</span>
-              <span>Dashboard Home</span>
+              <span>Home</span>
             </Link>
-            <span className="text-zinc-700">/</span>
-            <span className="font-mono text-xs font-bold uppercase tracking-wider text-emerald-400">
-              Squad Scouting & Player Profiles
+            <span className="text-slate-300 dark:text-zinc-700">/</span>
+            <span className="font-mono text-xs font-bold uppercase tracking-wider text-brand-green-day dark:text-emerald-400">
+              Player Stats &amp; Squad Scouting
             </span>
           </div>
 
           <nav aria-label="Quick navigation" className="flex items-center gap-2 text-xs">
             <Link
               href="/v2"
-              className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 font-semibold text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors"
+              className="rounded-lg border border-slate-200 bg-white/80 px-3 py-1.5 font-semibold text-slate-700 hover:border-brand-green-day/40 hover:text-brand-green-day transition-colors dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300"
             >
-              Tactical Engine V2
+              Predictions
             </Link>
             <Link
               href="/visualizer"
-              className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 font-semibold text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors"
+              className="rounded-lg border border-slate-200 bg-white/80 px-3 py-1.5 font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-950 transition-colors dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-white"
             >
-              Trajectory Visualizer
+              Visualisations
             </Link>
           </nav>
         </header>
@@ -72,14 +66,14 @@ export default async function PlayersDirectoryPage({ searchParams }: PlayersPage
         {/* Hero Section */}
         <main>
           <div className="mb-8">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-400">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-brand-green-day/30 bg-brand-green-day/10 px-3 py-1 text-xs font-semibold text-brand-green-day dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400">
               <span>🎮</span>
               <span>FM 1–100 ATTRIBUTE ENGINE • 2026/2027 SEASON</span>
             </div>
-            <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl lg:text-5xl">
-              Premier League Player Profiles
+            <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white">
+              Premier League Player Stats
             </h1>
-            <p className="mt-2.5 max-w-3xl text-sm sm:text-base text-zinc-400 leading-relaxed">
+            <p className="mt-2.5 max-w-3xl text-sm sm:text-base text-slate-600 leading-relaxed dark:text-zinc-400">
               Positional percentile scouting across {players.length} active Premier League players.
               Filter by role cohort or club to inspect 6-axis tactical polygons, 16 calibrated FM
               attributes, and procedural retro avatars.

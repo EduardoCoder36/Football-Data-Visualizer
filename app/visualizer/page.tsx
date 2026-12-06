@@ -205,83 +205,91 @@ export default function VisualizerPage() {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-slate-400">
+      <div className="min-h-[calc(100vh-4rem)] w-full flex items-center justify-center text-slate-600 dark:text-slate-400">
         Loading Premier League Trajectories...
       </div>
     );
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-950 overflow-hidden">
-      {/* Top Navigation Bar */}
-      <div className="w-full bg-slate-950 border-b border-slate-900 px-4 py-2 flex items-center justify-between text-xs text-slate-400 shrink-0">
+    <div className="min-h-[calc(100vh-4rem)] w-full flex flex-col">
+      {/* Top Sub-bar */}
+      <div className="w-full border-b border-slate-200/80 bg-white/75 backdrop-blur-sm px-4 py-2 flex items-center justify-between text-xs text-slate-600 shrink-0 dark:border-slate-800/80 dark:bg-brand-black/75 dark:text-slate-400">
         <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="flex items-center gap-1.5 font-medium text-slate-300 hover:text-white transition-colors"
+            className="flex items-center gap-1.5 font-medium text-slate-700 hover:text-brand-green-day transition-colors dark:text-slate-300 dark:hover:text-white"
           >
             <span>←</span>
-            <span>Engine Hub</span>
+            <span>Home</span>
           </Link>
-          <span className="text-slate-700">/</span>
-          <span className="text-slate-200 font-semibold">Trajectory Visualizer</span>
+          <span className="text-slate-300 dark:text-slate-700">/</span>
+          <span className="text-slate-900 font-semibold dark:text-slate-200">
+            Visualisations &amp; Comparisons
+          </span>
         </div>
         <div className="flex items-center gap-4">
-          <Link href="/players" className="text-slate-400 hover:text-blue-400 transition-colors">
-            Player Profiles →
+          <Link
+            href="/players"
+            className="text-slate-600 hover:text-brand-cyan-day transition-colors dark:text-slate-400 dark:hover:text-brand-cyan"
+          >
+            Player Stats →
           </Link>
           <Link
-            href="/predictions"
-            className="text-slate-400 hover:text-emerald-400 transition-colors"
+            href="/v2"
+            className="text-slate-600 hover:text-brand-green-day transition-colors dark:text-slate-400 dark:hover:text-brand-green"
           >
-            Predictions Engine →
+            Predictions →
           </Link>
         </div>
       </div>
 
-      {/* Unified Team Selector Bar */}
-      <TeamSelectorBar
-        teams={teams}
-        selectedTeamIds={selectedTeamIds}
-        onToggleTeam={handleToggleTeam}
-        viewMode={viewMode}
-        maxSelectionError={maxSelectionError}
-        onDismissError={clearSelectionError}
-      />
-
-      <div className="flex-1 w-full overflow-y-auto">
-        <TrajectoryChart
+      {/* Dark Chart Telemetry Workspace (preserves chart axis & series legibility in both themes) */}
+      <div className="flex-1 flex flex-col bg-brand-black text-slate-100">
+        {/* Unified Team Selector Bar */}
+        <TeamSelectorBar
           teams={teams}
           selectedTeamIds={selectedTeamIds}
-          trajectories={trajectories}
+          onToggleTeam={handleToggleTeam}
           viewMode={viewMode}
-          onViewModeChange={handleViewModeChange}
-          onSelectSingleTeam={handleSelectSingleTeam}
+          maxSelectionError={maxSelectionError}
+          onDismissError={clearSelectionError}
         />
 
-        {/* Fixture Results Table Section */}
-        <div className="w-full mt-2 pb-12 px-4 border-t border-slate-900 pt-6">
-          {selectedTeamIds.length === 1 ? (
-            <FixtureResultsTable teamId={selectedTeamIds[0]} season={activeSeason} />
-          ) : (
-            <div className="w-full max-w-3xl mx-auto bg-slate-900/50 border border-slate-800 rounded-xl p-8 text-center shadow-sm">
-              <div className="w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-                  />
-                </svg>
+        <div className="flex-1 w-full overflow-y-auto">
+          <TrajectoryChart
+            teams={teams}
+            selectedTeamIds={selectedTeamIds}
+            trajectories={trajectories}
+            viewMode={viewMode}
+            onViewModeChange={handleViewModeChange}
+            onSelectSingleTeam={handleSelectSingleTeam}
+          />
+
+          {/* Fixture Results Table Section */}
+          <div className="w-full mt-2 pb-12 px-4 border-t border-slate-900 pt-6">
+            {selectedTeamIds.length === 1 ? (
+              <FixtureResultsTable teamId={selectedTeamIds[0]} season={activeSeason} />
+            ) : (
+              <div className="w-full max-w-3xl mx-auto bg-slate-900/50 border border-slate-800 rounded-xl p-8 text-center shadow-sm">
+                <div className="w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
+                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+                    />
+                  </svg>
+                </div>
+                <h3 className="text-lg font-medium text-slate-200 mb-2">Select a single team</h3>
+                <p className="text-slate-400 text-sm max-w-md mx-auto">
+                  Select exactly one team to view match-by-match results, score breakdowns, and
+                  prior-season equivalents.
+                </p>
               </div>
-              <h3 className="text-lg font-medium text-slate-200 mb-2">Select a single team</h3>
-              <p className="text-slate-400 text-sm max-w-md mx-auto">
-                Select exactly one team to view match-by-match results, score breakdowns, and
-                prior-season equivalents.
-              </p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </div>

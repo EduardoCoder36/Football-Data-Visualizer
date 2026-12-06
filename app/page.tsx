@@ -1,556 +1,351 @@
 import React from 'react';
 import Link from 'next/link';
-import { getPlayersList, PlayerListItem } from '@/lib/queries/players';
-import { RegenAvatar } from '@/components/player/RegenAvatar';
-import { getFmBadgeClasses } from '@/lib/utils/fmRating';
-import GenericTeamCrest from '@/components/analytics/GenericTeamCrest';
+import { SplitPitchHeroCard } from '@/components/brand/SplitPitchHeroCard';
+import { SplitPitchLogo } from '@/components/brand/SplitPitchLogo';
 
-export const dynamic = 'force-dynamic';
-
-const FALLBACK_SPOTLIGHT: PlayerListItem[] = [
+const ACTIVE_FEATURES = [
   {
-    id: 'bcec1fd4-f461-4f04-98b0-7a0dee18a78a',
-    fpl_id: 229,
-    web_name: 'Tarkowski',
-    full_name: 'James Tarkowski',
-    primary_position: 'DEF',
-    team_id: 62,
-    fpl_cost: 6.2,
-    is_injured: false,
-    chance_of_playing_next_round: 100,
-    news: null,
-    face_seed: 'fpl-229-tarkowski',
-    shirt_number: 6,
-    overall_rating: 88,
-    sample_minutes: 900,
-    team: {
-      id: 62,
-      name: 'Everton FC',
-      short_name: 'Everton',
-      tla: 'EVE',
-      crest_url: null,
-      primary_color: '#003399',
-    },
+    title: 'Visualisations & Comparisons',
+    href: '/visualizer',
+    badge: 'Interactive Charts',
+    description:
+      'Compare club trajectories across the 38-match season against prior-season and same-opponent baselines.',
+    cta: 'Open Visualisations',
+    accent: 'green',
+    highlights: [
+      'Cumulative points & goal-difference pace vs history',
+      'Head-to-head multi-club trajectory overlays',
+      'Matchday-by-matchday fixture breakdown table',
+    ],
   },
   {
-    id: '60029b3b-33ad-4c5a-8a6f-24e061ff60df',
-    fpl_id: 449,
-    web_name: 'Hall',
-    full_name: 'Lewis Hall',
-    primary_position: 'DEF',
-    team_id: 67,
-    fpl_cost: 5.2,
-    is_injured: false,
-    chance_of_playing_next_round: 100,
-    news: null,
-    face_seed: 'fpl-449-hall',
-    shirt_number: 20,
-    overall_rating: 84,
-    sample_minutes: 815,
-    team: {
-      id: 67,
-      name: 'Newcastle United FC',
-      short_name: 'Newcastle United',
-      tla: 'NEW',
-      crest_url: null,
-      primary_color: '#0F172A',
-    },
+    title: 'Predictions',
+    href: '/v2',
+    badge: 'Tactical Engine V2',
+    description:
+      'Matchday forecasts powered by 4-pillar tactical clash deltas, recency-weighted form, and calibrated probabilities.',
+    cta: 'View Predictions',
+    accent: 'cyan',
+    highlights: [
+      'Home, Draw & Away Softmax matchday probabilities',
+      'Central, Aerial, Transition & Perimeter clash deltas',
+      'Full Matchday 1–38 history and accuracy tracking',
+    ],
   },
   {
-    id: '15444431-c0ce-466b-ae58-cf1f17847361',
-    fpl_id: 486,
-    web_name: 'McAtee',
-    full_name: 'James McAtee',
-    primary_position: 'MID',
-    team_id: 351,
-    fpl_cost: 5.5,
-    is_injured: false,
-    chance_of_playing_next_round: 100,
-    news: null,
-    face_seed: 'fpl-486-mcatee',
-    shirt_number: 10,
-    overall_rating: 84,
-    sample_minutes: 790,
-    team: {
-      id: 351,
-      name: 'Nottingham Forest FC',
-      short_name: 'Nottingham Forest',
-      tla: 'NFO',
-      crest_url: null,
-      primary_color: '#DD0000',
-    },
+    title: 'Player Stats',
+    href: '/players',
+    badge: 'FM 1–100 Scouting',
+    description:
+      'Explore Football Manager-style 1–100 attribute ratings, 6-axis tactical radars, and per-90 season telemetry.',
+    cta: 'Browse Player Stats',
+    accent: 'emerald',
+    highlights: [
+      'Positional percentile ratings across GKP, DEF, MID & FWD',
+      '6-vertex tactical radar & passing risk profiles',
+      'Instant filtering by club, position & availability',
+    ],
+  },
+] as const;
+
+const WEEKLY_STAT_PLACEHOLDERS = [
+  {
+    kicker: 'Pace vs History',
+    title: 'Biggest Points Swing',
+    teaser: 'Club outperforming or trailing its equivalent fixture baseline by the widest margin this matchweek.',
   },
   {
-    id: '863655b7-f8e1-46c9-a39c-813aa5e60c65',
-    fpl_id: 165,
-    web_name: 'João Pedro',
-    full_name: 'João Pedro Junqueira de Jesus',
-    primary_position: 'FWD',
-    team_id: 397,
-    fpl_cost: 7.6,
-    is_injured: false,
-    chance_of_playing_next_round: 100,
-    news: null,
-    face_seed: 'fpl-165-joopedro',
-    shirt_number: 9,
-    overall_rating: 83,
-    sample_minutes: 855,
-    team: {
-      id: 397,
-      name: 'Brighton & Hove Albion FC',
-      short_name: 'Brighton',
-      tla: 'BHA',
-      crest_url: null,
-      primary_color: '#0057B8',
-    },
+    kicker: 'Matchweek Form',
+    title: 'Standout Performer',
+    teaser: 'Highlighted player telemetry, per-90 surge, or FM rating jump from the latest round of fixtures.',
   },
-];
+  {
+    kicker: 'Tactical Spotlight',
+    title: 'Clash of the Week',
+    teaser: 'The sharpest tactical pillar mismatch or upset probability spotted by the prediction engine.',
+  },
+] as const;
 
-export default async function HomePage() {
-  let spotlightPlayers: PlayerListItem[] = FALLBACK_SPOTLIGHT;
-  try {
-    const { players } = await getPlayersList({ limit: 6 });
-    if (players.length > 0) {
-      spotlightPlayers = players;
-    }
-  } catch {
-    spotlightPlayers = FALLBACK_SPOTLIGHT;
-  }
+const ROADMAP_FEATURES = [
+  {
+    title: 'FPL Recommendations',
+    description:
+      'Fixture-adjusted transfer picks, captaincy projections, and differential radar tailored for each Gameweek.',
+  },
+  {
+    title: 'Blog',
+    description:
+      'Deep-dive tactical stories, seasonal trend breakdowns, and model methodology notes from the SplitPitch pitchside.',
+  },
+  {
+    title: 'Create Your Own Model',
+    description:
+      'Tune pillar weights, decay half-lives, and home-advantage priors to build and backtest your own prediction model.',
+  },
+  {
+    title: 'Manage Your Club',
+    description:
+      'Step into the dugout with squad planning, tactical matchups, and season-long scenario simulations.',
+  },
+] as const;
 
+export default function HomePage() {
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 selection:bg-emerald-500 selection:text-neutral-950">
-      {/* Background Ambient Glow */}
-      <div className="fixed inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_60%_at_50%_-20%,rgba(16,185,129,0.15),rgba(255,255,255,0))]" />
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      {/* 1. SplitPitch Hero Card (Light & Dark variants) */}
+      <SplitPitchHeroCard />
 
-      {/* Main Container */}
-      <div className="relative mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-        {/* Top Status Bar */}
-        <div className="mb-12 flex flex-wrap items-center justify-between gap-4 border-b border-neutral-900 pb-4 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-            </span>
-            <span className="font-semibold tracking-wider uppercase text-neutral-300">
-              2026/2027 Season Active
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="text-neutral-500 font-mono text-[11px] hidden sm:block">
-              Engine v2.4 • Softmax Calibrated
-            </div>
-            <Link
-              href="/players"
-              className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/15 border border-blue-500/40 px-3 py-1 text-xs font-bold text-blue-300 hover:bg-blue-500/25 transition-all shadow-sm shadow-blue-500/10"
+      {/* 2. Welcome & Feedback Banner */}
+      <section
+        aria-label="Welcome and feedback"
+        className="mt-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-sky-200/80 bg-white/85 px-5 py-4 shadow-sm backdrop-blur-md sm:flex-row sm:items-center dark:border-slate-800/90 dark:bg-brand-stadium/80"
+      >
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-cyan-day/12 text-brand-cyan-day dark:bg-brand-cyan/15 dark:text-brand-cyan"
+          >
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <span>🎮</span>
-              <span>Player Profiles</span>
-              <span>→</span>
-            </Link>
-            <Link
-              href="/v2"
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 px-3 py-1 text-xs font-bold text-emerald-400 hover:bg-emerald-500/25 transition-all shadow-sm shadow-emerald-500/10"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Tactical Engine V2</span>
-              <span>→</span>
-            </Link>
-          </div>
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+          </span>
+          <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+            <span className="font-bold text-slate-900 dark:text-white">Welcome to SplitPitch.</span>{' '}
+            The site is actively evolving and constantly being updated with new matchday data and
+            features. Have feedback, ideas, or suggestions? We&apos;d love to hear from you.
+          </p>
         </div>
 
-        {/* Hero Section */}
-        <section className="mb-16 text-center lg:text-left">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-semibold text-emerald-400 mb-6 backdrop-blur-md">
-            <span>⚽</span>
-            <span>ADVANCED FOOTBALL INTELLIGENCE</span>
-          </div>
+        <a
+          href="mailto:hello@splitpitch.co.uk"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-brand-cyan-day/30 bg-brand-cyan-day/10 px-3.5 py-2 text-xs font-bold text-brand-cyan-day transition-colors hover:bg-brand-cyan-day/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-day dark:border-brand-cyan/30 dark:bg-brand-cyan/10 dark:text-brand-cyan dark:hover:bg-brand-cyan/20"
+        >
+          <span>hello@splitpitch.co.uk</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </section>
 
-          <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl lg:text-6xl max-w-4xl leading-[1.1]">
-            Premier League Tactical Analytics & Simulation Engine
-          </h1>
-
-          <p className="mt-5 max-w-3xl text-base sm:text-lg text-neutral-400 leading-relaxed">
-            Form-weighted multi-pillar clash models, 18-month recency-decay baselines, FM 1–100
-            player attribute scouting, and calibrated multinomial Softmax probability forecasting.
-          </p>
-        </section>
-
-        {/* Main Portal Feature Cards (2x2 Responsive Grid) */}
-        <section className="mb-16 grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
-          {/* Card 1: Tactical Engine V2 (Featured Flagship) */}
-          <div className="group relative flex flex-col justify-between rounded-2xl border border-emerald-500/40 bg-gradient-to-b from-emerald-950/20 via-neutral-900/60 to-neutral-900/80 p-6 sm:p-8 backdrop-blur-md transition-all duration-300 hover:border-emerald-400/70 hover:shadow-2xl hover:shadow-emerald-950/30">
-            <div>
-              {/* Badge & Icon */}
-              <div className="flex items-center justify-between mb-6">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2.5 py-1 text-xs font-black text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
-                  NEW • V2 Tactical Engine
-                </span>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-neutral-950 transition-colors">
-                  <span>⚡</span>
-                </div>
-              </div>
-
-              {/* Title & Description */}
-              <h2 className="text-2xl font-bold text-white tracking-tight group-hover:text-emerald-300 transition-colors">
-                Tactical Engine V2
-              </h2>
-              <p className="mt-3 text-sm text-neutral-400 leading-relaxed">
-                4-Pillar head-to-head tactical clash forecasting with exponential recency decay,
-                side-by-side V1/V2 model comparison, and matchday tracking.
-              </p>
-
-              {/* Feature Highlights */}
-              <ul className="mt-6 space-y-2.5 text-xs text-neutral-400">
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  <span>4-Pillar clash deltas: Central, Aerial, Transition & Perimeter</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  <span>Side-by-side Dual Model Comparison (V1 vs V2 divergence)</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  <span>Matchday 1–38 history with live prediction accuracy tracking</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Action Link Button */}
-            <div className="mt-8 pt-6 border-t border-emerald-500/20">
-              <Link
-                href="/v2"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-black text-neutral-950 transition-all hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/25"
-              >
-                <span>Launch Tactical Engine V2</span>
-                <span className="transition-transform group-hover:translate-x-1">→</span>
-              </Link>
-            </div>
-          </div>
-
-          {/* Card 2: Player Profiles & Squad Scouting (NEW MVP) */}
-          <div className="group relative flex flex-col justify-between rounded-2xl border border-blue-500/40 bg-gradient-to-b from-blue-950/25 via-neutral-900/60 to-neutral-900/80 p-6 sm:p-8 backdrop-blur-md transition-all duration-300 hover:border-blue-400/70 hover:shadow-2xl hover:shadow-blue-950/30">
-            <div>
-              {/* Badge & Icon */}
-              <div className="flex items-center justify-between mb-6">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-500/20 border border-blue-500/40 px-2.5 py-1 text-xs font-black text-blue-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-400 animate-pulse" />
-                  NEW • Squad Scouting MVP
-                </span>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/20 text-blue-400 group-hover:bg-blue-500 group-hover:text-neutral-950 transition-colors">
-                  <span>🎮</span>
-                </div>
-              </div>
-
-              {/* Title & Description */}
-              <h2 className="text-2xl font-bold text-white tracking-tight group-hover:text-blue-300 transition-colors">
-                Player Profiles & Scouting
-              </h2>
-              <p className="mt-3 text-sm text-neutral-400 leading-relaxed">
-                Football Manager-style 1–100 attribute ratings, 6-axis spider polygons, procedural
-                pixel regens, and per-90 creative risk telemetry.
-              </p>
-
-              {/* Feature Highlights */}
-              <ul className="mt-6 space-y-2.5 text-xs text-neutral-400">
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-                  <span>16 positional percentile FM attributes across GKP, DEF, MID & FWD</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-                  <span>Pure SVG 6-vertex tactical radar & passing risk indicator</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-                  <span>Deterministic DiceBear retro pixel avatars & FPL availability</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Action Link Button */}
-            <div className="mt-8 pt-6 border-t border-blue-500/20">
-              <Link
-                href="/players"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-500 px-5 py-3 text-sm font-black text-neutral-950 transition-all hover:bg-blue-400 hover:shadow-lg hover:shadow-blue-500/25"
-              >
-                <span>Open Player Scouting Directory</span>
-                <span className="transition-transform group-hover:translate-x-1">→</span>
-              </Link>
-            </div>
-          </div>
-
-          {/* Card 3: Team Trajectory & Metric Visualizer */}
-          <div className="group relative flex flex-col justify-between rounded-2xl border border-neutral-800 bg-neutral-900/50 p-6 sm:p-8 backdrop-blur-md transition-all duration-300 hover:border-neutral-700 hover:bg-neutral-900/80 hover:shadow-xl hover:shadow-black/40">
-            <div>
-              {/* Badge & Icon */}
-              <div className="flex items-center justify-between mb-6">
-                <span className="inline-flex items-center rounded-md bg-neutral-800 border border-neutral-700 px-2.5 py-1 text-xs font-bold text-neutral-300">
-                  Interactive Charts
-                </span>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-neutral-800 text-neutral-300 group-hover:bg-neutral-700 group-hover:text-white transition-colors">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"
-                    />
-                  </svg>
-                </div>
-              </div>
-
-              {/* Title & Description */}
-              <h2 className="text-2xl font-bold text-white tracking-tight group-hover:text-white transition-colors">
-                Team Trajectory
-              </h2>
-              <p className="mt-3 text-sm text-neutral-400 leading-relaxed">
-                Interactive historical and rolling trajectory plots tracking team form, goal
-                baselines, and performance swings.
-              </p>
-
-              {/* Feature Highlights */}
-              <ul className="mt-6 space-y-2.5 text-xs text-neutral-400">
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-neutral-500" />
-                  <span>38-match pace comparisons vs prior season equivalents</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-neutral-500" />
-                  <span>Goal baselines, scoring efficiency & defensive swings</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-neutral-500" />
-                  <span>Multi-club overlay supporting up to 4 concurrent teams</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Action Link Button */}
-            <div className="mt-8 pt-6 border-t border-neutral-800/80">
-              <Link
-                href="/visualizer"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-800 px-5 py-3 text-sm font-bold text-white transition-all hover:bg-neutral-700 hover:text-white"
-              >
-                <span>Launch Trajectory Visualizer</span>
-                <span className="transition-transform group-hover:translate-x-1">→</span>
-              </Link>
-            </div>
-          </div>
-
-          {/* Card 4: Matchday Predictions Engine (Legacy V1) */}
-          <div className="group relative flex flex-col justify-between rounded-2xl border border-neutral-800 bg-neutral-900/50 p-6 sm:p-8 backdrop-blur-md transition-all duration-300 hover:border-sky-500/50 hover:bg-neutral-900/80 hover:shadow-xl hover:shadow-sky-950/20">
-            <div>
-              {/* Badge & Icon */}
-              <div className="flex items-center justify-between mb-6">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-sky-500/15 border border-sky-500/30 px-2.5 py-1 text-xs font-bold text-sky-400">
-                  Legacy Archetypes
-                </span>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-neutral-800 text-neutral-300 group-hover:bg-sky-500/20 group-hover:text-sky-400 transition-colors">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M13 10V3L4 14h7v7l9-11h-7z"
-                    />
-                  </svg>
-                </div>
-              </div>
-
-              {/* Title & Description */}
-              <h2 className="text-2xl font-bold text-white tracking-tight group-hover:text-sky-300 transition-colors">
-                Legacy Predictions
-              </h2>
-              <p className="mt-3 text-sm text-neutral-400 leading-relaxed">
-                Gameweek-by-gameweek forecasts using Control vs Direct vs Transition
-                Rock-Paper-Scissors modifiers.
-              </p>
-
-              {/* Feature Highlights */}
-              <ul className="mt-6 space-y-2.5 text-xs text-neutral-400">
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-                  <span>Softmax multinomial probabilities (Home, Draw, Away)</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-                  <span>Control vs Direct vs Transition clash modifiers</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-                  <span>V1 model history and accuracy tracking</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Action Link Button */}
-            <div className="mt-8 pt-6 border-t border-neutral-800/80">
-              <Link
-                href="/predictions"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-800 px-5 py-3 text-sm font-bold text-white transition-all group-hover:bg-sky-500 group-hover:text-neutral-950 group-hover:shadow-lg group-hover:shadow-sky-500/25"
-              >
-                <span>Explore V1 Predictions</span>
-                <span className="transition-transform group-hover:translate-x-1">→</span>
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* Top-Rated Players Mini Spotlight Section */}
-        <section className="mb-20 rounded-2xl border border-neutral-800/90 bg-neutral-900/40 p-6 sm:p-8 backdrop-blur-md">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-400 mb-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-                <span>2026/2027 Scouting Leaderboard</span>
-              </div>
-              <h3 className="text-xl font-bold text-white tracking-tight sm:text-2xl">
-                Top-Rated Premier League Players
-              </h3>
-              <p className="mt-0.5 text-xs sm:text-sm text-neutral-400">
-                Role-weighted FM 1–100 overall ratings calibrated across positional cohorts.
-              </p>
-            </div>
-
-            <Link
-              href="/players"
-              className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800/90 px-4 py-2 text-xs font-bold text-white hover:border-blue-500/50 hover:bg-zinc-800 transition-colors"
+      {/* 3. Active Feature Grid (3 Primary Cards) */}
+      <section aria-labelledby="explore-heading" className="mt-10">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-green-day dark:text-brand-green">
+              Live Tools
+            </p>
+            <h2
+              id="explore-heading"
+              className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 dark:text-white"
             >
-              <span>View All 670+ Players</span>
-              <span>→</span>
-            </Link>
+              Explore SplitPitch
+            </h2>
           </div>
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            Three core analytics workspaces, ready for matchday.
+          </p>
+        </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {spotlightPlayers.slice(0, 6).map((player) => {
-              const ovrClasses = getFmBadgeClasses(player.overall_rating);
-              const teamColor = player.team?.primary_color || '#3b82f6';
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          {ACTIVE_FEATURES.map((feature) => {
+            const isCyan = feature.accent === 'cyan';
 
-              return (
-                <Link
-                  key={player.id}
-                  href={`/players/${player.id}`}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-zinc-800/90 bg-zinc-950/60 p-3.5 transition-all hover:-translate-y-0.5 hover:border-blue-500/50 hover:bg-zinc-900/80"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <RegenAvatar
-                      faceSeed={player.face_seed || player.web_name || 'player'}
-                      fallbackName={player.web_name}
-                      size={48}
-                      alt={`${player.web_name} avatar`}
-                      team={player.team}
-                      teamColor={teamColor}
-                      showClubBadge
-                    />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-bold text-white group-hover:text-blue-300 transition-colors">
-                        {player.web_name}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-zinc-400">
-                        {player.team && (
-                          <GenericTeamCrest
-                            team={{
-                              id: player.team.id,
-                              name: player.team.name,
-                              tla: player.team.tla,
-                            }}
-                            size={15}
-                          />
-                        )}
-                        <span className="truncate">
-                          {player.team?.short_name || 'Premier League'}
-                        </span>{' '}
-                        •{' '}
-                        <span className="font-mono font-semibold text-zinc-300">
-                          {player.primary_position}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 font-mono text-[11px] text-zinc-500">
-                        {player.fpl_cost !== null ? `£${player.fpl_cost.toFixed(1)}m` : ''} •{' '}
-                        {player.sample_minutes} mins
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col items-end shrink-0">
+            return (
+              <Link
+                key={feature.href}
+                href={feature.href}
+                className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white/85 p-6 shadow-sm backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-brand-green-day/60 hover:bg-white hover:shadow-lg hover:shadow-sky-950/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:border-slate-800/90 dark:bg-brand-stadium/80 dark:hover:border-brand-green/60 dark:hover:bg-brand-stadium dark:hover:shadow-black/40"
+              >
+                <div>
+                  <div className="mb-4 flex items-center justify-between gap-2">
                     <span
-                      className={`inline-flex h-9 w-10 items-center justify-center rounded-lg font-mono text-sm tabular-nums ${ovrClasses}`}
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        isCyan
+                          ? 'bg-brand-cyan-day/12 text-brand-cyan-day dark:bg-brand-cyan/15 dark:text-brand-cyan'
+                          : 'bg-brand-green-day/12 text-brand-green-day dark:bg-brand-green/15 dark:text-brand-green'
+                      }`}
                     >
-                      {player.overall_rating}
+                      {feature.badge}
                     </span>
-                    <span className="mt-0.5 font-mono text-[9px] uppercase text-zinc-500">
-                      OVR
+                    <span
+                      aria-hidden="true"
+                      className="text-sm font-bold text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-green-day dark:text-slate-500 dark:group-hover:text-brand-green"
+                    >
+                      →
                     </span>
                   </div>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
 
-        {/* Methodology & Architecture Teaser (Bottom Section) */}
-        <section className="rounded-2xl border border-neutral-800/80 bg-neutral-900/30 p-8 sm:p-10 backdrop-blur-sm">
-          <div className="mb-8 text-center sm:text-left">
-            <h3 className="text-xl font-bold text-white tracking-tight sm:text-2xl">
-              Engine Architecture & Methodology
-            </h3>
-            <p className="mt-1 text-sm text-neutral-400">
-              A systematic quantitative framework designed to avoid both recency bias and
-              historical inertia.
+                  <h3 className="text-xl font-bold tracking-tight text-slate-900 transition-colors group-hover:text-brand-green-day dark:text-white dark:group-hover:text-brand-green">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {feature.description}
+                  </p>
+
+                  <ul className="mt-5 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+                    {feature.highlights.map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                            isCyan
+                              ? 'bg-brand-cyan-day dark:bg-brand-cyan'
+                              : 'bg-brand-green-day dark:bg-brand-green'
+                          }`}
+                        />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-6 border-t border-slate-200/80 pt-4 dark:border-slate-800/80">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-green-day dark:text-brand-green">
+                    <span>{feature.cta}</span>
+                    <span
+                      aria-hidden="true"
+                      className="transition-transform group-hover:translate-x-1"
+                    >
+                      →
+                    </span>
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 4. Weekly Interesting Stats Placeholder Section */}
+      <section
+        aria-labelledby="weekly-stats-heading"
+        className="mt-12 rounded-2xl border border-slate-200/90 bg-white/80 p-6 shadow-sm backdrop-blur-md sm:p-7 dark:border-slate-800/90 dark:bg-brand-stadium/70"
+      >
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-cyan-day dark:text-brand-cyan">
+              Matchweek Digest
+            </p>
+            <h2
+              id="weekly-stats-heading"
+              className="mt-0.5 text-xl font-black tracking-tight text-slate-900 sm:text-2xl dark:text-white"
+            >
+              Interesting Stats of the Week
+            </h2>
+            <p className="mt-1 text-xs text-slate-600 sm:text-sm dark:text-slate-400">
+              Curated weekly stat spotlights highlighting standout swings, trends, and anomalies
+              from each matchweek.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-            {/* Pillar 1 */}
-            <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400 font-mono text-xs font-bold mb-3">
-                01
-              </div>
-              <h4 className="text-base font-bold text-white mb-2">18-Month Rolling Decay</h4>
-              <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
-                Half-life exponential weighting prioritizing current form without losing long-term
-                baselines. Matches are weighted with a 120-day half-life to balance immediate
-                momentum with tactical pedigree.
-              </p>
-            </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700 dark:bg-brand-black/70 dark:text-slate-300">
+            Weekly Cards • Coming Soon
+          </span>
+        </div>
 
-            {/* Pillar 2 */}
-            <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400 font-mono text-xs font-bold mb-3">
-                02
-              </div>
-              <h4 className="text-base font-bold text-white mb-2">Tactical Clash Archetypes</h4>
-              <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
-                Control, Transition, and Direct systems mapped with Rock-Paper-Scissors
-                multipliers. Team profiles account for stylistic mismatches where playstyle
-                matchups shift expected outcomes by up to 10 points.
-              </p>
-            </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {WEEKLY_STAT_PLACEHOLDERS.map((stat) => (
+            <div
+              key={stat.title}
+              aria-disabled="true"
+              className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300/90 bg-slate-50/70 p-5 dark:border-slate-700/80 dark:bg-brand-black/55"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {stat.kicker}
+                  </span>
+                  <span className="rounded-md bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                    GW —
+                  </span>
+                </div>
 
-            {/* Pillar 3 */}
-            <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/10 text-sky-400 font-mono text-xs font-bold mb-3">
-                03
+                {/* Placeholder metric slot */}
+                <div className="mt-4 flex items-baseline gap-2">
+                  <span className="font-mono text-2xl font-black tracking-tight text-slate-400 dark:text-slate-600">
+                    —.—
+                  </span>
+                  <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+                    stat card slot
+                  </span>
+                </div>
+
+                <h3 className="mt-2 text-base font-bold text-slate-800 dark:text-slate-200">
+                  {stat.title}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {stat.teaser}
+                </p>
               </div>
-              <h4 className="text-base font-bold text-white mb-2">Calibrated Softmax</h4>
-              <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
-                Regressed draw bands and scaled margins preventing extreme overconfidence. Logit
-                outputs incorporate home-field advantages, draw decay parameters, and non-linear
-                sensitivity scaling.
-              </p>
             </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. On the Pitch Next / Roadmap Grid (4 Coming Soon Placeholder Cards) */}
+      <section aria-labelledby="roadmap-heading" className="mt-12">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              On the Pitch Next
+            </p>
+            <h2
+              id="roadmap-heading"
+              className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 dark:text-white"
+            >
+              Roadmap &amp; Upcoming Features
+            </h2>
           </div>
-        </section>
-
-        {/* Footer */}
-        <footer className="mt-16 border-t border-neutral-900 pt-8 text-center text-xs text-neutral-500">
-          <p>
-            Premier League Tactical Analytics & Simulation Engine • Built with Next.js & Supabase
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            Planned modules currently in development.
           </p>
-        </footer>
-      </div>
-    </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {ROADMAP_FEATURES.map((item) => (
+            <div
+              key={item.title}
+              aria-disabled="true"
+              className="flex cursor-not-allowed flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/65 p-5 opacity-85 backdrop-blur-sm dark:border-slate-800/80 dark:bg-brand-stadium/55"
+            >
+              <div>
+                <span className="inline-flex items-center rounded-full border border-slate-300/80 bg-slate-100/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700 dark:bg-brand-black/80 dark:text-slate-400">
+                  Coming Soon
+                </span>
+                <h3 className="mt-3 text-base font-bold text-slate-800 dark:text-slate-200">
+                  {item.title}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {item.description}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 6. SplitPitch Footer */}
+      <footer className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-slate-200/80 pt-7 text-xs text-slate-600 sm:flex-row dark:border-slate-800/80 dark:text-slate-400">
+        <div className="flex items-center gap-3">
+          <SplitPitchLogo size={26} showWordmark />
+          <span className="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
+          <span className="hidden sm:inline">Every matchday, measured against history</span>
+        </div>
+        <div className="flex items-center gap-4">
+          <a
+            href="mailto:hello@splitpitch.co.uk"
+            className="font-semibold text-slate-700 underline-offset-4 hover:text-brand-green-day hover:underline dark:text-slate-300 dark:hover:text-brand-green"
+          >
+            hello@splitpitch.co.uk
+          </a>
+        </div>
+      </footer>
+    </main>
   );
 }
