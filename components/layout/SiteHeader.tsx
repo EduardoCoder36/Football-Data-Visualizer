@@ -7,10 +7,17 @@ import { SplitPitchLogo } from '@/components/brand/SplitPitchLogo';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 
 const NAV_LINKS = [
+  { href: '/', label: 'Home', shortLabel: 'Home' },
   { href: '/visualizer', label: 'Visualisations & Comparisons', shortLabel: 'Visualisations' },
   { href: '/v2', label: 'Predictions', shortLabel: 'Predictions' },
   { href: '/players', label: 'Player Stats', shortLabel: 'Player Stats' },
 ] as const;
+
+function isNavItemActive(pathname: string | null, href: string): boolean {
+  if (!pathname) return false;
+  if (href === '/') return pathname === '/';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -28,8 +35,7 @@ export function SiteHeader() {
         {/* Desktop navigation */}
         <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1.5">
           {NAV_LINKS.map((item) => {
-            const isActive =
-              pathname === item.href || Boolean(pathname?.startsWith(`${item.href}/`));
+            const isActive = isNavItemActive(pathname, item.href);
 
             return (
               <Link
@@ -55,17 +61,16 @@ export function SiteHeader() {
       {/* Compact mobile navigation bar (no horizontal overflow at 375px) */}
       <nav
         aria-label="Mobile navigation"
-        className="flex md:hidden items-center justify-center gap-1.5 border-t border-slate-300/60 px-3 py-2 dark:border-slate-800/70"
+        className="flex md:hidden items-center justify-center gap-1 border-t border-slate-300/60 px-2 py-2 dark:border-slate-800/70"
       >
         {NAV_LINKS.map((item) => {
-          const isActive =
-            pathname === item.href || Boolean(pathname?.startsWith(`${item.href}/`));
+          const isActive = isNavItemActive(pathname, item.href);
 
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                 isActive
                   ? 'bg-brand-green-day/15 text-brand-green-day dark:bg-brand-green/20 dark:text-brand-green'
                   : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-brand-stadium'

@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useEffect } from 'react';
-import Link from 'next/link';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import V2MatchCard, {
   V2MatchPrediction,
@@ -44,6 +43,10 @@ export default function V2DashboardPage() {
   // User manual matchday selection tracking
   const [userSelected, setUserSelected] = useState(false);
 
+  // Scroller & pill refs for auto-centering active matchweek
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const pillRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+
   // Determine the live/earliest upcoming matchday
   const earliestUpcomingMatchday = useMemo(() => {
     const upcoming = v2Predictions.find((p) => p.status !== 'FINISHED' && p.matchday);
@@ -75,6 +78,28 @@ export default function V2DashboardPage() {
       }
     }
   }, [v2Predictions, userSelected]);
+
+  // Center the active matchweek pill in the horizontal scroller
+  useEffect(() => {
+    const container = scrollerRef.current;
+    const pill = pillRefs.current.get(Number(selectedMatchday));
+    if (!container || !pill) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const pillRect = pill.getBoundingClientRect();
+    const rawTargetLeft =
+      container.scrollLeft +
+      (pillRect.left - containerRect.left) -
+      container.clientWidth / 2 +
+      pillRect.width / 2;
+    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+    const targetLeft = Math.max(0, Math.min(maxScrollLeft, rawTargetLeft));
+
+    container.scrollTo({
+      left: targetLeft,
+      behavior: userSelected ? 'smooth' : 'auto',
+    });
+  }, [selectedMatchday, availableMatchdays, userSelected]);
 
   // Client-side Supabase fetch query for the active matchday
   useEffect(() => {
@@ -251,44 +276,6 @@ export default function V2DashboardPage() {
   return (
     <main className="min-h-screen px-4 py-8 text-slate-900 sm:px-6 lg:px-8 selection:bg-brand-green selection:text-brand-black dark:text-neutral-100">
       <div className="relative mx-auto max-w-5xl">
-        {/* Navigation Breadcrumbs & Top Bar */}
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-300/80 pb-4 text-xs text-slate-600 dark:border-neutral-800/80 dark:text-neutral-400">
-          <div className="flex items-center gap-2">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-brand-green-day transition-colors dark:text-neutral-300 dark:hover:text-white"
-            >
-              <span>←</span>
-              <span>Home</span>
-            </Link>
-            <span className="text-slate-300 dark:text-neutral-700">/</span>
-            <span className="text-brand-green-day dark:text-emerald-400 font-bold uppercase tracking-wider">
-              Predictions (V2)
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <Link
-              href="/players"
-              className="font-medium text-slate-600 hover:text-brand-cyan-day transition-colors dark:text-neutral-400 dark:hover:text-blue-400"
-            >
-              Player Stats →
-            </Link>
-            <Link
-              href="/predictions"
-              className="font-medium text-slate-600 hover:text-brand-cyan-day transition-colors dark:text-neutral-400 dark:hover:text-sky-400"
-            >
-              Legacy V1 Predictions →
-            </Link>
-            <Link
-              href="/visualizer"
-              className="font-medium text-slate-600 hover:text-brand-green-day transition-colors dark:text-neutral-400 dark:hover:text-emerald-400"
-            >
-              Visualisations →
-            </Link>
-          </div>
-        </div>
-
         {/* Hero Section */}
         <div className="mb-8 text-center sm:text-left">
           <div className="inline-flex items-center gap-2 rounded-full border border-brand-green-day/30 bg-brand-green-day/10 px-3 py-1 text-xs font-bold text-brand-green-day mb-4 backdrop-blur-md dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400">
@@ -416,7 +403,10 @@ export default function V2DashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-2 px-2 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-neutral-800">
+          <div
+            ref={scrollerRef}
+            className="flex items-center gap-2 overflow-x-auto pb-2 -mx-2 px-2 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-neutral-800"
+          >
             {availableMatchdays.map((gw) => {
               const isSelected = Number(selectedMatchday) === Number(gw);
               const isLive = Number(gw) === Number(earliestUpcomingMatchday);
@@ -425,6 +415,13 @@ export default function V2DashboardPage() {
               return (
                 <button
                   key={gw}
+                  ref={(el) => {
+                    if (el) {
+                      pillRefs.current.set(Number(gw), el);
+                    } else {
+                      pillRefs.current.delete(Number(gw));
+                    }
+                  }}
                   type="button"
                   onClick={() => {
                     setUserSelected(true);

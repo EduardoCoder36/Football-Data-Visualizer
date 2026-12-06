@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
 import TeamSelectorBar, { TeamOption } from '@/components/analytics/TeamSelectorBar';
 import TrajectoryChart, { TrajectoryDataRow, ViewMode } from '@/components/analytics/TrajectoryChart';
 import FixtureResultsTable from '@/components/analytics/FixtureResultsTable';
@@ -213,37 +212,6 @@ export default function VisualizerPage() {
 
   return (
     <div className="min-h-[calc(100vh-4rem)] w-full flex flex-col">
-      {/* Top Sub-bar */}
-      <div className="w-full border-b border-slate-200/80 bg-white/75 backdrop-blur-sm px-4 py-2 flex items-center justify-between text-xs text-slate-600 shrink-0 dark:border-slate-800/80 dark:bg-brand-black/75 dark:text-slate-400">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/"
-            className="flex items-center gap-1.5 font-medium text-slate-700 hover:text-brand-green-day transition-colors dark:text-slate-300 dark:hover:text-white"
-          >
-            <span>←</span>
-            <span>Home</span>
-          </Link>
-          <span className="text-slate-300 dark:text-slate-700">/</span>
-          <span className="text-slate-900 font-semibold dark:text-slate-200">
-            Visualisations &amp; Comparisons
-          </span>
-        </div>
-        <div className="flex items-center gap-4">
-          <Link
-            href="/players"
-            className="text-slate-600 hover:text-brand-cyan-day transition-colors dark:text-slate-400 dark:hover:text-brand-cyan"
-          >
-            Player Stats →
-          </Link>
-          <Link
-            href="/v2"
-            className="text-slate-600 hover:text-brand-green-day transition-colors dark:text-slate-400 dark:hover:text-brand-green"
-          >
-            Predictions →
-          </Link>
-        </div>
-      </div>
-
       {/* Dark Chart Telemetry Workspace (preserves chart axis & series legibility in both themes) */}
       <div className="flex-1 flex flex-col bg-brand-black text-slate-100">
         {/* Unified Team Selector Bar */}
