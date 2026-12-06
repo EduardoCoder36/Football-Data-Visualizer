@@ -43,6 +43,7 @@ export interface TrajectoryDataRow {
 
 export type ViewMode = "comparison" | "team_metrics";
 export type AxisSide = "left" | "right";
+export type TrajectoryZoomMode = "rolling_8" | "season_to_date" | "full_season";
 
 export interface TrajectoryChartProps {
   teams: TeamOption[];
@@ -316,7 +317,9 @@ function getSeriesAnimDurationMs(
   maxVisibleGW: number
 ): number {
   let validCount = 0;
-  for (let i = 0; i < Math.min(dataRows.length, maxVisibleGW); i++) {
+  for (let i = 0; i < dataRows.length; i++) {
+    const gw = Number(dataRows[i]?.gamesPlayed ?? i + 1);
+    if (gw > maxVisibleGW) continue;
     const v = dataRows[i]?.[dataKey];
     if (v !== null && v !== undefined && !Number.isNaN(Number(v))) {
       validCount++;
@@ -343,8 +346,8 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     }
   };
 
-  // Zoom control
-  const [isZoomed, setIsZoomed] = useState(true);
+  // Zoom control (Rolling 8, Season-to-Date, Full Season)
+  const [zoomMode, setZoomMode] = useState<TrajectoryZoomMode>("season_to_date");
 
   // Comparison mode metric state
   const [activeComparisonMetric, setActiveComparisonMetric] = useState<MetricType>("PTS");
@@ -373,7 +376,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     selectedTeamIds,
     activeComparisonMetric,
     activeMetricKeys,
-    isZoomed,
+    zoomMode,
   ]);
 
   // Current primary single team (for Team Metrics mode)
@@ -540,9 +543,14 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   );
 
   const maxTeamMetricsGamesPlayed = completedTeamMetricsCount > 0 ? completedTeamMetricsCount : 1;
-  const maxVisibleTeamMetricsGW = isZoomed
-    ? Math.max(5, Math.min(38, maxTeamMetricsGamesPlayed + 1))
-    : 38;
+  const minVisibleTeamMetricsGW =
+    zoomMode === "rolling_8" ? Math.max(1, maxTeamMetricsGamesPlayed - 7) : 1;
+  const maxVisibleTeamMetricsGW =
+    zoomMode === "rolling_8"
+      ? Math.max(1, maxTeamMetricsGamesPlayed)
+      : zoomMode === "season_to_date"
+      ? Math.max(5, Math.min(38, maxTeamMetricsGamesPlayed + 1))
+      : 38;
 
   /**
    * Semantic Dual-Axis Partitioning:
@@ -555,29 +563,36 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
    */
   const metricAxisConfig = useMemo(() => {
     const peakByKey: Record<TeamMetricKey, number> = { ...DEFAULT_METRIC_PEAKS };
+    const minByKey: Record<TeamMetricKey, number> = {} as Record<TeamMetricKey, number>;
 
     activeMetricKeys.forEach((key) => {
-      let maxForKey = 0;
+      let minForKey = Infinity;
+      let maxForKey = -Infinity;
       teamMetrics.forEach((pt) => {
-        if (pt.gameweek > maxVisibleTeamMetricsGW) return;
+        if (pt.gameweek < minVisibleTeamMetricsGW || pt.gameweek > maxVisibleTeamMetricsGW) return;
         if (showCurrentProgress && typeof pt[key] === "number") {
-          maxForKey = Math.max(maxForKey, pt[key] as number);
+          const v = pt[key] as number;
+          minForKey = Math.min(minForKey, v);
+          maxForKey = Math.max(maxForKey, v);
         }
-        if (showLastYearPace) {
+        if (showLastYearPace && !primaryTeam?.isPromoted) {
           const baseVal = pt[`${key}_baseline` as keyof TeamMetricPoint];
           if (typeof baseVal === "number") {
+            minForKey = Math.min(minForKey, baseVal);
             maxForKey = Math.max(maxForKey, baseVal);
           }
         }
-        if (showSameOpponents) {
+        if (showSameOpponents && !primaryTeam?.isPromoted) {
           const eqVal = pt[`${key}_same_opp` as keyof TeamMetricPoint];
           if (typeof eqVal === "number") {
+            minForKey = Math.min(minForKey, eqVal);
             maxForKey = Math.max(maxForKey, eqVal);
           }
         }
       });
 
       peakByKey[key] = maxForKey > 0 ? maxForKey : DEFAULT_METRIC_PEAKS[key];
+      minByKey[key] = minForKey !== Infinity ? minForKey : 0;
     });
 
     const groupAKeys = activeMetricKeys.filter((k) => GROUP_A_GOALS_AND_VALUE.has(k));
@@ -611,15 +626,24 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
       leftKeys.length > 0 ? Math.max(...leftKeys.map((k) => peakByKey[k])) : 10;
     const rightMax =
       rightKeys.length > 0 ? Math.max(...rightKeys.map((k) => peakByKey[k])) : 10;
+    const leftMin =
+      leftKeys.length > 0 ? Math.min(...leftKeys.map((k) => minByKey[k] ?? 0)) : 0;
+    const rightMin =
+      rightKeys.length > 0 ? Math.min(...rightKeys.map((k) => minByKey[k] ?? 0)) : 0;
 
-    const leftDomain: [number, number] = [
-      0,
-      Math.max(5, Math.ceil(leftMax * 1.15)),
-    ];
-    const rightDomain: [number, number] = [
-      0,
-      Math.max(5, Math.ceil(rightMax * 1.15)),
-    ];
+    const computeAxisDomain = (minVal: number, maxVal: number): [number, number] => {
+      if (zoomMode === "rolling_8") {
+        const span = Math.max(1, maxVal - minVal);
+        const pad = Math.max(1, Math.ceil(span * 0.15));
+        const dMin = Math.max(0, Math.floor(minVal - pad));
+        const dMax = Math.max(dMin + 2, Math.ceil(maxVal + pad));
+        return [dMin, dMax];
+      }
+      return [0, Math.max(5, Math.ceil(maxVal * 1.15))];
+    };
+
+    const leftDomain: [number, number] = computeAxisDomain(leftMin, leftMax);
+    const rightDomain: [number, number] = computeAxisDomain(rightMin, rightMax);
 
     const leftChips = TEAM_METRIC_CHIPS.filter((c) => leftKeys.includes(c.key));
     const rightChips = TEAM_METRIC_CHIPS.filter((c) => rightKeys.includes(c.key));
@@ -653,24 +677,27 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   }, [
     activeMetricKeys,
     teamMetrics,
+    minVisibleTeamMetricsGW,
     maxVisibleTeamMetricsGW,
+    zoomMode,
     showCurrentProgress,
     showLastYearPace,
     showSameOpponents,
+    primaryTeam?.isPromoted,
   ]);
 
   const maxSingleMatchMetricValue = useMemo(() => {
     if (!singleActiveChip) return 2;
     let maxMatchVal = 2;
     teamMetrics.forEach((pt) => {
-      if (pt.gameweek > maxVisibleTeamMetricsGW) return;
+      if (pt.gameweek < minVisibleTeamMetricsGW || pt.gameweek > maxVisibleTeamMetricsGW) return;
       const rawMatchVal = pt[singleActiveChip.matchKey];
       if (typeof rawMatchVal === "number" && rawMatchVal > maxMatchVal) {
         maxMatchVal = rawMatchVal;
       }
     });
     return maxMatchVal;
-  }, [teamMetrics, maxVisibleTeamMetricsGW, singleActiveChip]);
+  }, [teamMetrics, minVisibleTeamMetricsGW, maxVisibleTeamMetricsGW, singleActiveChip]);
 
   const teamMetricsChartData = useMemo(() => {
     const slots: any[] = Array.from({ length: 38 }, (_, i) => ({
@@ -693,19 +720,83 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   // ---------------------------------------------------------------------------
   // 3. Domains, Animation Timing & Helper Renderers
   // ---------------------------------------------------------------------------
-  const comparisonXDomain = isZoomed
-    ? [1, Math.max(5, Math.min(38, maxComparisonGamesPlayed + 1))]
-    : [1, 38];
+  const comparisonXDomain: [number, number] = useMemo(() => {
+    if (zoomMode === "rolling_8") {
+      const endGW = Math.max(1, maxComparisonGamesPlayed);
+      return [Math.max(1, endGW - 7), endGW];
+    }
+    if (zoomMode === "season_to_date") {
+      return [1, Math.max(5, Math.min(38, maxComparisonGamesPlayed + 1))];
+    }
+    return [1, 38];
+  }, [zoomMode, maxComparisonGamesPlayed]);
 
-  const comparisonYDomain: any = isZoomed
-    ? [
-        0,
-        Math.max(
-          activeComparisonMetric === "PTS" ? 9 : 3,
-          maxComparisonMetricValue + Math.ceil(maxComparisonMetricValue * 0.1)
-        ),
-      ]
-    : [0, "auto"];
+  const visibleComparisonChartData = useMemo(() => {
+    if (zoomMode !== "rolling_8") return comparisonChartData;
+    const [xStart, xEnd] = comparisonXDomain;
+    return comparisonChartData.filter(
+      (row) => row.gamesPlayed >= xStart && row.gamesPlayed <= xEnd
+    );
+  }, [comparisonChartData, comparisonXDomain, zoomMode]);
+
+  const comparisonYDomain: any = useMemo(() => {
+    if (zoomMode === "full_season") {
+      return [0, "auto"];
+    }
+    if (zoomMode === "rolling_8") {
+      let visibleMin = Infinity;
+      let visibleMax = -Infinity;
+
+      visibleComparisonChartData.forEach((row: Record<string, any>) => {
+        activeTeams.forEach((team) => {
+          const keys = [`team_${team.id}_current`];
+          if (!team.isPromoted) {
+            keys.push(`team_${team.id}_baseline`, `team_${team.id}_sameOpponent`);
+          }
+          keys.forEach((k) => {
+            const val = row[k];
+            if (typeof val === "number" && !Number.isNaN(val)) {
+              visibleMin = Math.min(visibleMin, val);
+              visibleMax = Math.max(visibleMax, val);
+            }
+          });
+        });
+      });
+
+      if (visibleMin === Infinity || visibleMax === -Infinity) {
+        return [0, activeComparisonMetric === "PTS" ? 9 : 3];
+      }
+
+      const span = Math.max(1, visibleMax - visibleMin);
+      const pad = Math.max(1, Math.ceil(span * 0.12));
+      const yMin = Math.max(0, Math.floor(visibleMin - pad));
+      const yMax = Math.max(yMin + 2, Math.ceil(visibleMax + pad));
+      return [yMin, yMax];
+    }
+    return [
+      0,
+      Math.max(
+        activeComparisonMetric === "PTS" ? 9 : 3,
+        maxComparisonMetricValue + Math.ceil(maxComparisonMetricValue * 0.1)
+      ),
+    ];
+  }, [
+    zoomMode,
+    visibleComparisonChartData,
+    activeTeams,
+    activeComparisonMetric,
+    maxComparisonMetricValue,
+  ]);
+
+  const comparisonXTicks = useMemo(() => {
+    if (zoomMode !== "rolling_8") return undefined;
+    const [start, end] = comparisonXDomain;
+    const ticks: number[] = [];
+    for (let gw = start; gw <= end; gw++) {
+      ticks.push(gw);
+    }
+    return ticks;
+  }, [zoomMode, comparisonXDomain]);
 
   const comparisonYLabel =
     activeComparisonMetric === "PTS"
@@ -716,9 +807,28 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
 
   const comparisonUnitSuffix = activeComparisonMetric === "PTS" ? "pts" : "goals";
 
-  const teamMetricsXDomain = isZoomed
-    ? [1, maxVisibleTeamMetricsGW]
-    : [1, 38];
+  const teamMetricsXDomain: [number, number] = [
+    minVisibleTeamMetricsGW,
+    maxVisibleTeamMetricsGW,
+  ];
+
+  const visibleTeamMetricsChartData = useMemo(() => {
+    if (zoomMode !== "rolling_8") return teamMetricsChartData;
+    return teamMetricsChartData.filter(
+      (row) =>
+        row.gamesPlayed >= minVisibleTeamMetricsGW &&
+        row.gamesPlayed <= maxVisibleTeamMetricsGW
+    );
+  }, [teamMetricsChartData, zoomMode, minVisibleTeamMetricsGW, maxVisibleTeamMetricsGW]);
+
+  const teamMetricsXTicks = useMemo(() => {
+    if (zoomMode !== "rolling_8") return undefined;
+    const ticks: number[] = [];
+    for (let gw = minVisibleTeamMetricsGW; gw <= maxVisibleTeamMetricsGW; gw++) {
+      ticks.push(gw);
+    }
+    return ticks;
+  }, [zoomMode, minVisibleTeamMetricsGW, maxVisibleTeamMetricsGW]);
 
   const singleMatchRightYDomain: [number, number] = [
     0,
@@ -751,14 +861,16 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
       return <g key={`empty-${seriesId}-${index}`} />;
     }
 
-    const gameweek = index + 1;
+    const gameweek = Number(dotProps?.payload?.gamesPlayed ?? index + 1);
     if (gameweek > maxVisibleGW) {
       return <g key={`clipped-${seriesId}-${index}`} />;
     }
 
     // Determine all valid visible indices for this series
     const validIndices: number[] = [];
-    for (let i = 0; i < Math.min(dataRows.length, maxVisibleGW); i++) {
+    for (let i = 0; i < dataRows.length; i++) {
+      const gw = Number(dataRows[i]?.gamesPlayed ?? i + 1);
+      if (gw > maxVisibleGW) continue;
       const v = dataRows[i]?.[dataKey];
       if (v !== null && v !== undefined && !Number.isNaN(Number(v))) {
         validIndices.push(i);
@@ -937,19 +1049,52 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
           </button>
         </div>
 
-        {/* Zoom & Full Season Toggle Button */}
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setIsZoomed((prev) => !prev)}
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 transition shadow-sm"
+        {/* 3-Way Zoom Segmented Control (Rolling 8 / Season-to-Date / Full Season) */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            role="group"
+            aria-label="Trajectory zoom window"
+            className="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-800 shadow-sm"
           >
-            {isZoomed ? "Switch to Full Season (38 GW)" : "Zoom to Current Matchday"}
-          </button>
-          <span className="text-slate-500 text-xs italic hidden sm:inline">
-            {isZoomed
-              ? `Zoomed: GW 1–${viewMode === "comparison" ? comparisonXDomain[1] : teamMetricsXDomain[1]}`
-              : "Full View (38 Matchdays)"}
+            {(
+              [
+                { id: "rolling_8", label: "Rolling 8" },
+                { id: "season_to_date", label: "Season-to-Date" },
+                { id: "full_season", label: "Full Season" },
+              ] as const
+            ).map((opt) => {
+              const active = zoomMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setZoomMode(opt.id)}
+                  aria-pressed={active}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    active
+                      ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
+                      : "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-slate-400 text-xs font-medium hidden sm:inline">
+            {zoomMode === "rolling_8"
+              ? `Rolling 8: GW ${
+                  viewMode === "comparison"
+                    ? `${comparisonXDomain[0]}–${comparisonXDomain[1]}`
+                    : `${teamMetricsXDomain[0]}–${teamMetricsXDomain[1]}`
+                }`
+              : zoomMode === "season_to_date"
+              ? `Season-to-Date: GW 1–${
+                  viewMode === "comparison"
+                    ? comparisonXDomain[1]
+                    : teamMetricsXDomain[1]
+                }`
+              : "Full Season: GW 1–38"}
           </span>
         </div>
       </div>
@@ -1167,7 +1312,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
             {viewMode === "comparison" ? (
               <LineChart
                 key={`comp-chart-${bounceAnimKey}`}
-                data={comparisonChartData}
+                data={visibleComparisonChartData}
                 margin={{ top: 18, right: 30, left: 10, bottom: 20 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" opacity={0.7} />
@@ -1175,9 +1320,17 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                   dataKey="gamesPlayed"
                   type="number"
                   domain={comparisonXDomain}
+                  ticks={comparisonXTicks}
+                  allowDecimals={false}
                   allowDataOverflow={true}
                   stroke="#64748b"
-                  tickCount={isZoomed ? (comparisonXDomain[1] as number) : 19}
+                  tickCount={
+                    zoomMode === "rolling_8"
+                      ? comparisonXTicks?.length ?? 8
+                      : zoomMode === "season_to_date"
+                      ? (comparisonXDomain[1] as number)
+                      : 19
+                  }
                   label={{
                     value: "Matches Played",
                     position: "insideBottom",
@@ -1190,7 +1343,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                   domain={comparisonYDomain}
                   allowDataOverflow={true}
                   stroke="#64748b"
-                  tickCount={isZoomed ? 6 : 10}
+                  tickCount={zoomMode === "full_season" ? 10 : 6}
                   label={{
                     value: comparisonYLabel,
                     angle: -90,
@@ -1242,7 +1395,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                   const dataKey = `team_${team.id}_current`;
                   const maxVisibleCompGW = comparisonXDomain[1] as number;
                   const seriesDurationMs = getSeriesAnimDurationMs(
-                    comparisonChartData,
+                    visibleComparisonChartData,
                     dataKey,
                     maxVisibleCompGW
                   );
@@ -1264,7 +1417,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                             `comp-${team.id}`,
                             baseColor,
                             maxVisibleCompGW,
-                            comparisonChartData,
+                            visibleComparisonChartData,
                             dataKey,
                             seriesDurationMs
                           )
@@ -1319,7 +1472,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
             ) : (
               <ComposedChart
                 key={`metrics-chart-${bounceAnimKey}`}
-                data={teamMetricsChartData}
+                data={visibleTeamMetricsChartData}
                 margin={{
                   top: 18,
                   right:
@@ -1333,9 +1486,17 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                   dataKey="gamesPlayed"
                   type="number"
                   domain={teamMetricsXDomain}
+                  ticks={teamMetricsXTicks}
+                  allowDecimals={false}
                   allowDataOverflow={true}
                   stroke="#64748b"
-                  tickCount={isZoomed ? (teamMetricsXDomain[1] as number) : 19}
+                  tickCount={
+                    zoomMode === "rolling_8"
+                      ? teamMetricsXTicks?.length ?? 8
+                      : zoomMode === "season_to_date"
+                      ? (teamMetricsXDomain[1] as number)
+                      : 19
+                  }
                   label={{
                     value: "Matches Played",
                     position: "insideBottom",
@@ -1356,7 +1517,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                     fontSize: 11,
                     fontWeight: 600,
                   }}
-                  tickCount={isZoomed ? 6 : 8}
+                  tickCount={zoomMode === "full_season" ? 8 : 6}
                   label={{
                     value: metricAxisConfig.leftLabel,
                     angle: -90,
@@ -1405,7 +1566,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                       fontSize: 11,
                       fontWeight: 600,
                     }}
-                    tickCount={isZoomed ? 6 : 8}
+                    tickCount={zoomMode === "full_season" ? 8 : 6}
                     label={{
                       value: metricAxisConfig.rightLabel,
                       angle: 90,
@@ -1516,7 +1677,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                     metricAxisConfig.axisByKey[chip.key] || "left";
                   const maxVisibleGW = teamMetricsXDomain[1] as number;
                   const seriesDurationMs = getSeriesAnimDurationMs(
-                    teamMetricsChartData,
+                    visibleTeamMetricsChartData,
                     chip.key,
                     maxVisibleGW
                   );
@@ -1541,7 +1702,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                               `metric-${chip.key}`,
                               chip.color,
                               maxVisibleGW,
-                              teamMetricsChartData,
+                              visibleTeamMetricsChartData,
                               chip.key,
                               seriesDurationMs
                             )
