@@ -2,6 +2,10 @@ import React from 'react';
 import Link from 'next/link';
 import { SplitPitchHeroCard } from '@/components/brand/SplitPitchHeroCard';
 import { SplitPitchLogo } from '@/components/brand/SplitPitchLogo';
+import { FeaturedMatchSection } from '@/components/home/FeaturedMatchSection';
+import { getFeaturedMatchesData } from '@/lib/queries/matches';
+
+export const dynamic = 'force-dynamic';
 
 const ACTIVE_FEATURES = [
   {
@@ -48,24 +52,6 @@ const ACTIVE_FEATURES = [
   },
 ] as const;
 
-const WEEKLY_STAT_PLACEHOLDERS = [
-  {
-    kicker: 'Pace vs History',
-    title: 'Biggest Points Swing',
-    teaser: 'Club outperforming or trailing its equivalent fixture baseline by the widest margin this matchweek.',
-  },
-  {
-    kicker: 'Matchweek Form',
-    title: 'Standout Performer',
-    teaser: 'Highlighted player telemetry, per-90 surge, or FM rating jump from the latest round of fixtures.',
-  },
-  {
-    kicker: 'Tactical Spotlight',
-    title: 'Clash of the Week',
-    teaser: 'The sharpest tactical pillar mismatch or upset probability spotted by the prediction engine.',
-  },
-] as const;
-
 const ROADMAP_FEATURES = [
   {
     title: 'FPL Recommendations',
@@ -89,7 +75,9 @@ const ROADMAP_FEATURES = [
   },
 ] as const;
 
-export default function HomePage() {
+export default async function HomePage() {
+  const featuredPayload = await getFeaturedMatchesData();
+
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       {/* 1. SplitPitch Hero Card (Light & Dark variants) */}
@@ -222,71 +210,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. Weekly Interesting Stats Placeholder Section */}
-      <section
-        aria-labelledby="weekly-stats-heading"
-        className="mt-12 rounded-2xl border border-slate-300/80 bg-white/95 p-6 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md sm:p-7 dark:border-slate-800/90 dark:bg-brand-stadium/80 dark:shadow-none"
-      >
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-cyan-day dark:text-brand-cyan">
-              Matchweek Digest
-            </p>
-            <h2
-              id="weekly-stats-heading"
-              className="mt-0.5 text-xl font-black tracking-tight text-slate-900 sm:text-2xl dark:text-white"
-            >
-              Interesting Stats of the Week
-            </h2>
-            <p className="mt-1 text-xs text-slate-600 sm:text-sm dark:text-slate-400">
-              Curated weekly stat spotlights highlighting standout swings, trends, and anomalies
-              from each matchweek.
-            </p>
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700 dark:bg-brand-black/70 dark:text-slate-300">
-            Weekly Cards • Coming Soon
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {WEEKLY_STAT_PLACEHOLDERS.map((stat) => (
-            <div
-              key={stat.title}
-              aria-disabled="true"
-              className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300/90 bg-slate-50/70 p-5 dark:border-slate-700/80 dark:bg-brand-black/55"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {stat.kicker}
-                  </span>
-                  <span className="rounded-md bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                    GW —
-                  </span>
-                </div>
-
-                {/* Placeholder metric slot */}
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="font-mono text-2xl font-black tracking-tight text-slate-400 dark:text-slate-600">
-                    —.—
-                  </span>
-                  <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
-                    stat card slot
-                  </span>
-                </div>
-
-                <h3 className="mt-2 text-base font-bold text-slate-800 dark:text-slate-200">
-                  {stat.title}
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {stat.teaser}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* 4. Weekly Featured Match Telemetry Card Section */}
+      <FeaturedMatchSection payload={featuredPayload} />
 
       {/* 5. On the Pitch Next / Roadmap Grid (4 Coming Soon Placeholder Cards) */}
       <section aria-labelledby="roadmap-heading" className="mt-12">
