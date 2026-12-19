@@ -11,30 +11,6 @@ const supabasePublic = createClient(supabaseUrl, supabaseAnonKey, {
   db: { schema: 'public' },
 });
 
-interface RawTacticalProfileRow {
-  id: number | string;
-  season: string;
-  team: string;
-  matches_played: number | null;
-  possession: number | null;
-  goals_scored: number | null;
-  tackles_won: number | null;
-  interceptions: number | null;
-  crosses: number | null;
-  fouls: number | null;
-  yellow_cards: number | null;
-  tkl_int_p90: number | null;
-  crosses_p90: number | null;
-  fouls_p90: number | null;
-  score_control: number | null;
-  score_transition: number | null;
-  score_direct: number | null;
-  archetype: string | null;
-  chaos_index: number | null;
-  floor: number | null;
-  ceiling: number | null;
-}
-
 interface RawTacticalProfileV2Row {
   team: string;
   season: string;
@@ -202,95 +178,53 @@ function deriveFavored(pHome: number, pDraw: number, pAway: number): 'Home' | 'D
   return 'Draw';
 }
 
-function computeFallbackPredictionV2(
-  homeTac: MatchTacticalMetrics | null,
-  awayTac: MatchTacticalMetrics | null
-): MatchModelProbabilities {
-  const hFloor = homeTac?.floor ?? 55;
-  const hCeil = homeTac?.ceiling ?? 72;
-  const aFloor = awayTac?.floor ?? 55;
-  const aCeil = awayTac?.ceiling ?? 72;
-  const hChaos = homeTac?.chaos_index ?? 40;
-  const aChaos = awayTac?.chaos_index ?? 40;
-
-  const dControl = (homeTac?.score_control ?? 50) - (awayTac?.score_control ?? 50);
-  const dTransition = (homeTac?.score_transition ?? 50) - (awayTac?.score_transition ?? 50);
-  const dDirect = (homeTac?.score_direct ?? 50) - (awayTac?.score_direct ?? 50);
-  const dTactical = 0.4 * dControl + 0.35 * dTransition + 0.25 * dDirect;
-
-  const dQuality = hFloor + hCeil - (aFloor + aCeil);
-  const ratingEdge = dQuality + 0.5 * dTactical + 8.0;
-  const chaos = (hChaos + aChaos) / 2.0;
-  const temp = 35.0 + 0.25 * chaos;
-
-  const expH = Math.exp(ratingEdge / temp);
-  const expD = Math.exp(-0.27 - (0.8 * Math.abs(ratingEdge)) / temp);
-  const expA = Math.exp(-ratingEdge / temp);
-  const denom = expH + expD + expA;
-
-  const prob_home = Number((expH / denom).toFixed(4));
-  const prob_draw = Number((expD / denom).toFixed(4));
-  const prob_away = Number((expA / denom).toFixed(4));
-
-  return {
-    prob_home,
-    prob_draw,
-    prob_away,
-    tactical_delta: Number(dTactical.toFixed(2)),
-    chaos_rating: Number(chaos.toFixed(2)),
-    favored: deriveFavored(prob_home, prob_draw, prob_away),
-  };
-}
-
 function buildTacticalMetrics(
-  legacy: RawTacticalProfileRow | undefined,
   v2: RawTacticalProfileV2Row | undefined
 ): MatchTacticalMetrics | null {
-  if (!legacy && !v2) return null;
+  if (!v2) return null;
 
   const v2Control =
-    v2 && v2.atk_central_penetration !== null && v2.def_central_space_denial !== null
+    v2.atk_central_penetration !== null && v2.def_central_space_denial !== null
       ? Number(((v2.atk_central_penetration + v2.def_central_space_denial) / 2).toFixed(1))
       : null;
   const v2Transition =
-    v2 && v2.atk_transition_speed !== null && v2.def_rest_defense !== null
+    v2.atk_transition_speed !== null && v2.def_rest_defense !== null
       ? Number(((v2.atk_transition_speed + v2.def_rest_defense) / 2).toFixed(1))
       : null;
   const v2Direct =
-    v2 && v2.atk_box_aerial !== null && v2.def_box_aerial_suppression !== null
+    v2.atk_box_aerial !== null && v2.def_box_aerial_suppression !== null
       ? Number(((v2.atk_box_aerial + v2.def_box_aerial_suppression) / 2).toFixed(1))
       : null;
 
   return {
-    matches_played: v2?.matches_played ?? legacy?.matches_played ?? null,
+    matches_played: v2.matches_played ?? null,
     possession:
-      legacy?.possession ??
-      (v2?.possession_proxy !== null && v2?.possession_proxy !== undefined
+      v2.possession_proxy !== null && v2.possession_proxy !== undefined
         ? Number((v2.possession_proxy * 100).toFixed(1))
-        : null),
-    goals_scored: legacy?.goals_scored ?? null,
-    tackles_won: legacy?.tackles_won ?? null,
-    interceptions: legacy?.interceptions ?? null,
-    crosses: legacy?.crosses ?? null,
-    fouls: legacy?.fouls ?? null,
-    yellow_cards: legacy?.yellow_cards ?? null,
-    tkl_int_p90: legacy?.tkl_int_p90 ?? null,
-    crosses_p90: legacy?.crosses_p90 ?? null,
-    fouls_p90: legacy?.fouls_p90 ?? null,
-    score_control: legacy?.score_control ?? v2Control,
-    score_transition: legacy?.score_transition ?? v2Transition,
-    score_direct: legacy?.score_direct ?? v2Direct,
-    archetype: legacy?.archetype ?? null,
-    chaos_index: v2?.chaos_index ?? legacy?.chaos_index ?? null,
-    floor: v2?.floor ?? legacy?.floor ?? null,
-    ceiling: v2?.ceiling ?? legacy?.ceiling ?? null,
+        : null,
+    goals_scored: null,
+    tackles_won: null,
+    interceptions: null,
+    crosses: null,
+    fouls: null,
+    yellow_cards: null,
+    tkl_int_p90: null,
+    crosses_p90: null,
+    fouls_p90: null,
+    score_control: v2Control,
+    score_transition: v2Transition,
+    score_direct: v2Direct,
+    archetype: null,
+    chaos_index: v2.chaos_index ?? null,
+    floor: v2.floor ?? null,
+    ceiling: v2.ceiling ?? null,
   };
 }
 
 export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> {
   const { currentSeason } = await getSeasonPair(supabasePublic);
 
-  const [fixturesRes, teamsRes, trajectoriesRes, profilesRes, profilesV2Res, predsV2Res, playersData] =
+  const [fixturesRes, teamsRes, trajectoriesRes, profilesV2Res, predsV2Res, playersData] =
     await Promise.all([
       supabasePublic
         .from('fixtures')
@@ -304,7 +238,6 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         .select('*')
         .eq('season', currentSeason)
         .order('games_played', { ascending: true }),
-      supabasePublic.from('team_tactical_profiles').select('*'),
       supabasePublic.from('team_tactical_profiles_v2').select('*'),
       supabasePublic.from('match_predictions_v2').select('*').limit(1000),
       getPlayersList({ limit: 1000 }),
@@ -313,7 +246,6 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
   const fixtures = (fixturesRes.data || []) as FixtureRow[];
   const teams = (teamsRes.data || []) as TeamRow[];
   const trajectories = (trajectoriesRes.data || []) as TeamTrajectoryRow[];
-  const profiles = (profilesRes.data || []) as RawTacticalProfileRow[];
   const profilesV2 = (profilesV2Res.data || []) as RawTacticalProfileV2Row[];
   const predsV2 = (predsV2Res.data || []) as RawMatchPredictionV2Row[];
 
@@ -337,12 +269,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     trajByTeamId.set(row.team_id, list);
   });
 
-  // Index tactical profiles by canonical TLA
-  const legacyProfileByTla = new Map<string, RawTacticalProfileRow>();
-  profiles.forEach((p) => {
-    legacyProfileByTla.set(getTeamJoinKey({ name: p.team }), p);
-  });
-
+  // Index V2 tactical profiles by canonical TLA
   const v2ProfileByTla = new Map<string, RawTacticalProfileV2Row>();
   profilesV2.forEach((p) => {
     v2ProfileByTla.set(getTeamJoinKey({ name: p.team }), p);
@@ -395,14 +322,8 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     const homeKey = getTeamJoinKey(homeTeam);
     const awayKey = getTeamJoinKey(awayTeam);
 
-    const homeTac = buildTacticalMetrics(
-      legacyProfileByTla.get(homeKey),
-      v2ProfileByTla.get(homeKey)
-    );
-    const awayTac = buildTacticalMetrics(
-      legacyProfileByTla.get(awayKey),
-      v2ProfileByTla.get(awayKey)
-    );
+    const homeTac = buildTacticalMetrics(v2ProfileByTla.get(homeKey));
+    const awayTac = buildTacticalMetrics(v2ProfileByTla.get(awayKey));
 
     const homeTrajRows = trajByTeamId.get(f.home_team_id) || [];
     const awayTrajRows = trajByTeamId.get(f.away_team_id) || [];
@@ -460,7 +381,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
           chaos_rating: predRow.chaos_rating,
           favored: deriveFavored(predRow.prob_home, predRow.prob_draw, predRow.prob_away),
         }
-      : computeFallbackPredictionV2(homeTac, awayTac);
+      : null;
 
     const emptyFm: MatchSquadFmSummary = {
       avgRating: null,
@@ -640,11 +561,19 @@ export async function getFeaturedMatchesData(): Promise<FeaturedMatchesPayload> 
     chosen.set(swingPick.id, { ...swingPick, spotlightTag: 'Biggest Pace Swing' });
   }
 
-  // 3. Tightest tactical clash (smallest |tactical_delta| or highest combined FM rating)
+  // 3. Tightest tactical clash (smallest |tactical_delta| when V2 exists, else highest combined FM rating)
   const byTightClash = [...pool].sort((a, b) => {
-    const dA = Math.abs(a.predictionV2?.tactical_delta ?? 50);
-    const dB = Math.abs(b.predictionV2?.tactical_delta ?? 50);
-    return dA - dB;
+    const hasA = a.predictionV2 !== null;
+    const hasB = b.predictionV2 !== null;
+    if (hasA && hasB) {
+      return (
+        Math.abs(a.predictionV2!.tactical_delta) - Math.abs(b.predictionV2!.tactical_delta)
+      );
+    }
+    if (hasA !== hasB) return hasA ? -1 : 1;
+    const fmA = (a.home.squadFm.avgRating ?? 0) + (a.away.squadFm.avgRating ?? 0);
+    const fmB = (b.home.squadFm.avgRating ?? 0) + (b.away.squadFm.avgRating ?? 0);
+    return fmB - fmA;
   });
   const clashPick = byTightClash.find((m) => !chosen.has(m.id)) || byTightClash[0];
   if (clashPick && !chosen.has(clashPick.id)) {

@@ -267,7 +267,9 @@ export async function fetchTeamMetrics(
   const teamRows = rawStatsRes.data || [];
   const confirmedFixtures = confirmedFixturesRes.data || [];
 
-  if (teamRows.length === 0 && confirmedFixtures.length === 0) {
+  // When match_raw_stats is empty for this club (e.g., during V2 data rebuild),
+  // return [] rather than fabricating zeroed-out xG/shots/corners from fixtures.
+  if (teamRows.length === 0) {
     return [];
   }
 

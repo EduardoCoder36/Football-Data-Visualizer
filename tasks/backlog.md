@@ -2,8 +2,12 @@
 
 ## In Progress
 
+## QA / Review
+- [011-phase1-data-integrity-cleanup](specs/011-phase1-data-integrity-cleanup.md) — Disable polluting workflows, quarantine 9 broken/dead scripts, remove silent fake-data fallbacks, draft SQL purge script, and add honest empty states for affected UI surfaces
+
 ## Up Next
 - [005-automated-player-stats-sync](specs/005-automated-player-stats-sync.md) — Automate nightly post-matchday player stats sync (FPL + Understat + API-Football) to `dev` schema with partial-update resilience and error alerting
+- [010-prediction-model-v2-understat-replacement](specs/010-prediction-model-v2-understat-replacement.md) — Replace broken Understat V2 pipeline with hybrid API-Football + football-data.org + player-ratings model (Form, Floor/Ceiling, 3 Tactical Clashes, Home & <5d Fatigue modifiers), hard-fail data gates, and GitHub Issue failure alerts
 
 ## Completed
 - [009-match-telemetry-cards](done/009-match-telemetry-cards.md) — Add telemetry-style Match Cards (6 KPIs + 4 Recharts charts), a `/matches` Gameweek Explorer with expandable cards & metrics table, and a featured card on the Home page

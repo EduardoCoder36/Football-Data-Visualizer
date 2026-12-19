@@ -454,10 +454,19 @@ def lock_finished_matches_v2():
             p_d = prev.get("prob_draw")
             p_a = prev.get("prob_away")
 
-            # Fallback if previous DB row somehow had null/NaN
-            p_h = 0.36 if p_h is None or math.isnan(p_h) else float(p_h)
-            p_d = 0.28 if p_d is None or math.isnan(p_d) else float(p_d)
-            p_a = 0.36 if p_a is None or math.isnan(p_a) else float(p_a)
+            if (
+                p_h is None
+                or p_d is None
+                or p_a is None
+                or math.isnan(float(p_h))
+                or math.isnan(float(p_d))
+                or math.isnan(float(p_a))
+            ):
+                logger.warning(
+                    f"Skipping finished match {mid_str} ({home_team} vs {away_team}): "
+                    "existing prediction row has null/NaN probabilities."
+                )
+                continue
 
             record = {
                 "id": mid_str,
@@ -469,9 +478,9 @@ def lock_finished_matches_v2():
                 "status": status,
                 "home_score": home_score,
                 "away_score": away_score,
-                "prob_home": round(p_h, 4),
-                "prob_draw": round(p_d, 4),
-                "prob_away": round(p_a, 4),
+                "prob_home": round(float(p_h), 4),
+                "prob_draw": round(float(p_d), 4),
+                "prob_away": round(float(p_a), 4),
                 "tactical_delta": prev.get("tactical_delta", 0.0),
                 "chaos_rating": prev.get("chaos_rating", 50.0),
                 "home_floor": prev.get("home_floor", 50.0),
@@ -480,33 +489,13 @@ def lock_finished_matches_v2():
                 "away_ceiling": prev.get("away_ceiling", 50.0),
                 "updated_at": now_utc,
             }
+            locked_records.append(record)
         else:
-            # Match never had a record in match_predictions_v2 before: compute baseline
-            hp = profiles.get(home_team, {"floor": 50.0, "ceiling": 50.0, "chaos_index": 50.0})
-            ap = profiles.get(away_team, {"floor": 50.0, "ceiling": 50.0, "chaos_index": 50.0})
-            record = {
-                "id": mid_str,
-                "match_id": int(mid_str),
-                "home_team": home_team,
-                "away_team": away_team,
-                "matchday": int(m.get("matchday", 1)),
-                "utc_date": m.get("utc_date", ""),
-                "status": status,
-                "home_score": home_score,
-                "away_score": away_score,
-                "prob_home": 0.36,
-                "prob_draw": 0.28,
-                "prob_away": 0.36,
-                "tactical_delta": 0.0,
-                "chaos_rating": 50.0,
-                "home_floor": float(hp.get("floor", 50.0)),
-                "home_ceiling": float(hp.get("ceiling", 50.0)),
-                "away_floor": float(ap.get("floor", 50.0)),
-                "away_ceiling": float(ap.get("ceiling", 50.0)),
-                "updated_at": now_utc,
-            }
-
-        locked_records.append(record)
+            logger.warning(
+                f"Skipping finished match {mid_str} ({home_team} vs {away_team}): "
+                "no prior prediction exists in match_predictions_v2 (synthetic fallback disabled)."
+            )
+            continue
 
     if locked_records:
         logger.info(f"Upserting {len(locked_records)} locked finished matches to 'match_predictions_v2'...")

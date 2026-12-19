@@ -74,6 +74,20 @@ function computeMatchPoints(
   return { homePts: 1, awayPts: 1 };
 }
 
+function TelemetryRebuildPlaceholder({ description }: { description: string }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-300/90 bg-white/75 px-4 py-6 text-center dark:border-slate-700/80 dark:bg-brand-black/50">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
+        Unavailable during V2 rebuild
+      </span>
+      <p className="mt-2 max-w-[240px] text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+        {description}
+      </p>
+    </div>
+  );
+}
+
 export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
   match,
   compactHeader = false,
@@ -249,6 +263,48 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
     ];
   }, [match]);
 
+  const hasTacticalProfiles = Boolean(match.home.tactical || match.away.tactical);
+
+  const hasPillarMetrics = Boolean(
+    hasTacticalProfiles &&
+      [
+        match.home.tactical?.score_control,
+        match.away.tactical?.score_control,
+        match.home.tactical?.score_transition,
+        match.away.tactical?.score_transition,
+        match.home.tactical?.score_direct,
+        match.away.tactical?.score_direct,
+        match.home.tactical?.possession,
+        match.away.tactical?.possession,
+        match.home.tactical?.chaos_index,
+        match.away.tactical?.chaos_index,
+      ].some((v) => v !== null && v !== undefined)
+  );
+
+  const hasPressingMetrics = Boolean(
+    hasTacticalProfiles &&
+      [
+        match.home.tactical?.tkl_int_p90,
+        match.away.tactical?.tkl_int_p90,
+        match.home.tactical?.crosses_p90,
+        match.away.tactical?.crosses_p90,
+        match.home.tactical?.fouls_p90,
+        match.away.tactical?.fouls_p90,
+        match.home.tactical?.yellow_cards,
+        match.away.tactical?.yellow_cards,
+      ].some((v) => v !== null && v !== undefined)
+  );
+
+  const hasRatingCeilingMetrics = Boolean(
+    hasTacticalProfiles &&
+      [
+        match.home.tactical?.floor,
+        match.away.tactical?.floor,
+        match.home.tactical?.ceiling,
+        match.away.tactical?.ceiling,
+      ].some((v) => v !== null && v !== undefined)
+  );
+
   const combinedChaos =
     match.home.tactical?.chaos_index !== null &&
     match.home.tactical?.chaos_index !== undefined &&
@@ -263,7 +319,7 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
     ? `${Math.round(match.predictionV2.prob_home * 100)}% / ${Math.round(
         match.predictionV2.prob_draw * 100
       )}% / ${Math.round(match.predictionV2.prob_away * 100)}%`
-    : '—';
+    : 'Rebuilding';
 
   const favoredLabel = match.predictionV2
     ? match.predictionV2.favored === 'Home'
@@ -271,7 +327,7 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
       : match.predictionV2.favored === 'Away'
         ? `${match.away.team.tla} Favoured`
         : 'Draw Lean'
-    : 'No V2 forecast';
+    : 'V2 Forecast unavailable during rebuild';
 
   const htText =
     match.half_time_home_score !== null && match.half_time_away_score !== null
@@ -345,6 +401,12 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
 
           {/* Status & Spotlight Tags */}
           <div className="flex flex-wrap items-center gap-2">
+            {!match.predictionV2 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
+                V2 Forecast unavailable during rebuild
+              </span>
+            )}
             {match.spotlightTag && (
               <span className="inline-flex items-center rounded-full border border-brand-cyan-day/35 bg-brand-cyan-day/10 px-2.5 py-0.5 text-[11px] font-bold text-brand-cyan-day dark:border-brand-cyan/35 dark:bg-brand-cyan/15 dark:text-brand-cyan">
                 {match.spotlightTag}
@@ -414,12 +476,25 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
             Model Probs (V2)
           </div>
-          <div className="mt-1 font-mono text-sm font-black tabular-nums text-slate-900 sm:text-base dark:text-white">
-            {probText}
-          </div>
-          <div className="mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-            {favoredLabel}
-          </div>
+          {match.predictionV2 ? (
+            <>
+              <div className="mt-1 font-mono text-sm font-black tabular-nums text-slate-900 sm:text-base dark:text-white">
+                {probText}
+              </div>
+              <div className="mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                {favoredLabel}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+                Unavailable
+              </div>
+              <div className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+                {favoredLabel}
+              </div>
+            </>
+          )}
         </div>
 
         {/* 4. Possession & Control (Purple) */}
@@ -553,35 +628,39 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
             </span>
           </div>
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={pillarChartData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                <XAxis
-                  dataKey="pillar"
-                  tick={{ fill: axisTickColor, fontSize: 11 }}
-                  stroke={gridColor}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  tick={{ fill: axisTickColor, fontSize: 11 }}
-                  stroke={gridColor}
-                />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Bar
-                  dataKey="home"
-                  name={match.home.team.tla}
-                  fill={homeColor}
-                  radius={[4, 4, 0, 0]}
-                />
-                <Bar
-                  dataKey="away"
-                  name={match.away.team.tla}
-                  fill={awayColor}
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            {hasPillarMetrics ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={pillarChartData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                  <XAxis
+                    dataKey="pillar"
+                    tick={{ fill: axisTickColor, fontSize: 11 }}
+                    stroke={gridColor}
+                  />
+                  <YAxis
+                    domain={[0, 100]}
+                    tick={{ fill: axisTickColor, fontSize: 11 }}
+                    stroke={gridColor}
+                  />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  <Bar
+                    dataKey="home"
+                    name={match.home.team.tla}
+                    fill={homeColor}
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="away"
+                    name={match.away.team.tla}
+                    fill={awayColor}
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <TelemetryRebuildPlaceholder description="Tactical pillar clash indices are being rebuilt on clean V2 club profiles." />
+            )}
           </div>
         </div>
 
@@ -596,42 +675,46 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
             </span>
           </div>
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={pressingChartData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                <XAxis
-                  dataKey="metric"
-                  tick={{ fill: axisTickColor, fontSize: 11 }}
-                  stroke={gridColor}
-                />
-                <YAxis
-                  tick={{ fill: axisTickColor, fontSize: 11 }}
-                  stroke={gridColor}
-                />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Bar
-                  dataKey="home"
-                  name={match.home.team.tla}
-                  fill={homeColor}
-                  radius={[4, 4, 0, 0]}
-                />
-                <Bar
-                  dataKey="away"
-                  name={match.away.team.tla}
-                  fill={awayColor}
-                  radius={[4, 4, 0, 0]}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="cardsPerMatch"
-                  name="Cards/90 Avg"
-                  stroke="#eab308"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
+            {hasPressingMetrics ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={pressingChartData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                  <XAxis
+                    dataKey="metric"
+                    tick={{ fill: axisTickColor, fontSize: 11 }}
+                    stroke={gridColor}
+                  />
+                  <YAxis
+                    tick={{ fill: axisTickColor, fontSize: 11 }}
+                    stroke={gridColor}
+                  />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  <Bar
+                    dataKey="home"
+                    name={match.home.team.tla}
+                    fill={homeColor}
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="away"
+                    name={match.away.team.tla}
+                    fill={awayColor}
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="cardsPerMatch"
+                    name="Cards/90 Avg"
+                    stroke="#eab308"
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            ) : (
+              <TelemetryRebuildPlaceholder description="Per-90 pressing, crosses, and discipline rates are temporarily unavailable during the V2 rebuild." />
+            )}
           </div>
         </div>
 
@@ -646,43 +729,47 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
             </span>
           </div>
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={outputRatingData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                <XAxis
-                  dataKey="metric"
-                  tick={{ fill: axisTickColor, fontSize: 11 }}
-                  stroke={gridColor}
-                />
-                <YAxis
-                  tick={{ fill: axisTickColor, fontSize: 11 }}
-                  stroke={gridColor}
-                />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Bar
-                  dataKey="home"
-                  name={match.home.team.tla}
-                  fill={homeColor}
-                  radius={[4, 4, 0, 0]}
-                />
-                <Bar
-                  dataKey="away"
-                  name={match.away.team.tla}
-                  fill={awayColor}
-                  radius={[4, 4, 0, 0]}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="ceilingRef"
-                  name="Rating Midpoint"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
+            {hasRatingCeilingMetrics ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={outputRatingData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                  <XAxis
+                    dataKey="metric"
+                    tick={{ fill: axisTickColor, fontSize: 11 }}
+                    stroke={gridColor}
+                  />
+                  <YAxis
+                    tick={{ fill: axisTickColor, fontSize: 11 }}
+                    stroke={gridColor}
+                  />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  <Bar
+                    dataKey="home"
+                    name={match.home.team.tla}
+                    fill={homeColor}
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="away"
+                    name={match.away.team.tla}
+                    fill={awayColor}
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="ceilingRef"
+                    name="Rating Midpoint"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                    connectNulls
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            ) : (
+              <TelemetryRebuildPlaceholder description="Club floor and ceiling ratings are being recalibrated as part of the V2 data rebuild." />
+            )}
           </div>
         </div>
       </div>

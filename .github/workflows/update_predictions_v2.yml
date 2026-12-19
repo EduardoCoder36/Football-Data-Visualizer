@@ -2,9 +2,11 @@ name: Update Tactical Engine V2 (Automated Pipeline)
 
 on:
   workflow_dispatch: # Allows manual trigger via GitHub UI or phone shortcut
-  schedule:
-    # Runs daily at 06:00 UTC to capture overnight updates / match results
-    - cron: '0 6 * * *'
+  # Phase 1 Data Integrity Cleanup (Task 011): Scheduled runs disabled while V2 tactical pipeline is rebuilt.
+  # See docs/data-architecture-audit.md for details.
+  # schedule:
+  #   # Runs daily at 06:00 UTC to capture overnight updates / match results
+  #   - cron: '0 6 * * *'
 
 jobs:
   update-v2-engine:

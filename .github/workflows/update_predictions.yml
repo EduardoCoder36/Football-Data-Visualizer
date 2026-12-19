@@ -1,11 +1,13 @@
 name: Sync Matchday Predictions & Results
 
 on:
-  schedule:
-    # 1. Monday at 06:00 UTC: capture weekend results and update model accuracy
-    - cron: '0 6 * * 1'
-    # 2. Thursday at 14:00 UTC: pull fresh schedule and recalculate upcoming weekend probabilities
-    - cron: '0 14 * * 4'
+  # Phase 1 Data Integrity Cleanup (Task 011): Scheduled runs disabled (legacy FBref V1 pipeline deprecated).
+  # See docs/data-architecture-audit.md for details.
+  # schedule:
+  #   # 1. Monday at 06:00 UTC: capture weekend results and update model accuracy
+  #   - cron: '0 6 * * 1'
+  #   # 2. Thursday at 14:00 UTC: pull fresh schedule and recalculate upcoming weekend probabilities
+  #   - cron: '0 14 * * 4'
   workflow_dispatch:
 
 jobs:

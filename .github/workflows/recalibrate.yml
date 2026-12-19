@@ -1,33 +1,28 @@
-name: Recalibrate Tactical Profiles & Predictions
+name: Recalibrate Fixtures & Trajectories
 
 on:
   workflow_dispatch:
 
 jobs:
-  run-pipeline:
+  sync-fixtures:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout Repository
+      - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node.js runtime
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.11'
-          cache: 'pip'
+          node-version: 22
+          cache: 'npm'
 
-      - name: Install Python Dependencies
-        run: |
-          pip install pandas soccerdata supabase python-dotenv requests
+      - name: Install Dependencies
+        run: npm ci
 
-      - name: Run Extraction, Trajectory Baseline Recalibration & Prediction Engine
+      - name: Execute Trajectory Sync Worker
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
-          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
-        run: |
-          python scripts/sync_match_raw_stats.py
-          python scripts/fetch_tactical_data.py
-          python scripts/sync_upcoming_predictions.py
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx services/sync-worker/index.ts

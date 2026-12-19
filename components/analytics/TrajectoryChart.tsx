@@ -438,6 +438,21 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     return undefined;
   }, [viewMode, activeMetricKeys]);
 
+  // Detect whether match_raw_stats advanced telemetry is absent (Phase 1 rebuild state)
+  const hasAdvancedRawMetrics = useMemo(() => {
+    return teamMetrics.some(
+      (pt) =>
+        (pt.match_xg !== null && pt.match_xg > 0) ||
+        (pt.match_axg !== null && pt.match_axg > 0) ||
+        (pt.match_shots_on_target !== null && pt.match_shots_on_target > 0) ||
+        (pt.match_shots_off_target !== null && pt.match_shots_off_target > 0) ||
+        (pt.match_corners !== null && pt.match_corners > 0)
+    );
+  }, [teamMetrics]);
+
+  const isTeamMetricsRebuilding =
+    viewMode === "team_metrics" && !metricsLoading && !hasAdvancedRawMetrics;
+
   // ---------------------------------------------------------------------------
   // 1. Comparison Mode Chart Data & Scales
   // ---------------------------------------------------------------------------
@@ -1050,56 +1065,87 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
         </div>
 
         {/* 3-Way Zoom Segmented Control (Rolling 8 / Season-to-Date / Full Season) */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            role="group"
-            aria-label="Trajectory zoom window"
-            className="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-800 shadow-sm"
-          >
-            {(
-              [
-                { id: "rolling_8", label: "Rolling 8" },
-                { id: "season_to_date", label: "Season-to-Date" },
-                { id: "full_season", label: "Full Season" },
-              ] as const
-            ).map((opt) => {
-              const active = zoomMode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setZoomMode(opt.id)}
-                  aria-pressed={active}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                    active
-                      ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                      : "text-slate-300 hover:text-white hover:bg-slate-800/70"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+        {!isTeamMetricsRebuilding && (
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              role="group"
+              aria-label="Trajectory zoom window"
+              className="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-800 shadow-sm"
+            >
+              {(
+                [
+                  { id: "rolling_8", label: "Rolling 8" },
+                  { id: "season_to_date", label: "Season-to-Date" },
+                  { id: "full_season", label: "Full Season" },
+                ] as const
+              ).map((opt) => {
+                const active = zoomMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setZoomMode(opt.id)}
+                    aria-pressed={active}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                      active
+                        ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
+                        : "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-slate-400 text-xs font-medium hidden sm:inline">
+              {zoomMode === "rolling_8"
+                ? `Rolling 8: GW ${
+                    viewMode === "comparison"
+                      ? `${comparisonXDomain[0]}–${comparisonXDomain[1]}`
+                      : `${teamMetricsXDomain[0]}–${teamMetricsXDomain[1]}`
+                  }`
+                : zoomMode === "season_to_date"
+                ? `Season-to-Date: GW 1–${
+                    viewMode === "comparison"
+                      ? comparisonXDomain[1]
+                      : teamMetricsXDomain[1]
+                  }`
+                : "Full Season: GW 1–38"}
+            </span>
           </div>
-          <span className="text-slate-400 text-xs font-medium hidden sm:inline">
-            {zoomMode === "rolling_8"
-              ? `Rolling 8: GW ${
-                  viewMode === "comparison"
-                    ? `${comparisonXDomain[0]}–${comparisonXDomain[1]}`
-                    : `${teamMetricsXDomain[0]}–${teamMetricsXDomain[1]}`
-                }`
-              : zoomMode === "season_to_date"
-              ? `Season-to-Date: GW 1–${
-                  viewMode === "comparison"
-                    ? comparisonXDomain[1]
-                    : teamMetricsXDomain[1]
-                }`
-              : "Full Season: GW 1–38"}
-          </span>
-        </div>
+        )}
       </div>
 
-      {/* Mode Specific Controls */}
+      {/* Unified Empty State when Team Metrics raw telemetry is rebuilding */}
+      {isTeamMetricsRebuilding ? (
+        <div className="my-2 flex min-h-[380px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-6 py-12 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+          <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-amber-100/80 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
+            Data Rebuild In Progress
+          </span>
+
+          <h3 className="mt-4 text-xl font-black tracking-tight text-slate-900 sm:text-2xl dark:text-white">
+            Advanced Metrics Rebuilding
+          </h3>
+
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            Per-match xG, shots, and corners telemetry are temporarily unavailable while we
+            rebuild our V2 data pipeline on verified match statistics. Season Points, Goals For,
+            and Goals Against trajectories remain live in Comparison Mode.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => handleSetViewMode("comparison")}
+            className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-600/20 transition-all hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 dark:bg-emerald-500 dark:text-slate-950 dark:shadow-emerald-500/20 dark:hover:bg-emerald-400 dark:focus-visible:ring-offset-slate-950"
+          >
+            <span>⇄</span>
+            <span>Switch to Comparison Mode</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Mode Specific Controls */}
       {viewMode === "comparison" ? (
         <div className="mb-4">
           <MetricToggle
@@ -1763,6 +1809,8 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
           </ResponsiveContainer>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

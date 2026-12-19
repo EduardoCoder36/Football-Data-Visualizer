@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import V2MatchCard, {
   V2MatchPrediction,
@@ -35,6 +36,7 @@ export default function V2DashboardPage() {
   const [v1Predictions, setV1Predictions] = useState<V1MatchPrediction[]>([]);
   const [profiles, setProfiles] = useState<Record<string, TeamTacticalProfileV2>>({});
   const [isLoadingGw, setIsLoadingGw] = useState(true);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [gwError, setGwError] = useState<string | null>(null);
 
   // Model Comparison Mode Toggle state
@@ -156,37 +158,58 @@ export default function V2DashboardPage() {
 
   // On initial mount, fetch full dataset and tactical profiles
   useEffect(() => {
-    async function fetchFullDataset() {
-      const [v2Res, profRes, v1Res] = await Promise.all([
-        browserSupabase
-          .from('match_predictions_v2')
-          .select('*')
-          .order('matchday', { ascending: true })
-          .order('utc_date', { ascending: true }),
-        browserSupabase.from('team_tactical_profiles_v2').select('*'),
-        browserSupabase
-          .from('match_predictions')
-          .select('*')
-          .order('match_date', { ascending: true }),
-      ]);
+    let isCancelled = false;
 
-      if (v2Res.data) {
-        setV2Predictions(v2Res.data as V2MatchPrediction[]);
+    async function fetchFullDataset() {
+      try {
+        const [v2Res, profRes, v1Res] = await Promise.all([
+          browserSupabase
+            .from('match_predictions_v2')
+            .select('*')
+            .order('matchday', { ascending: true })
+            .order('utc_date', { ascending: true }),
+          browserSupabase.from('team_tactical_profiles_v2').select('*'),
+          browserSupabase
+            .from('match_predictions')
+            .select('*')
+            .order('match_date', { ascending: true }),
+        ]);
+
+        if (isCancelled) return;
+
+        if (v2Res.error) {
+          setGwError(v2Res.error.message || 'Error fetching predictions from Supabase.');
+        } else if (v2Res.data) {
+          setV2Predictions(v2Res.data as V2MatchPrediction[]);
+        }
+
+        if (profRes.data) {
+          const map: Record<string, TeamTacticalProfileV2> = {};
+          (profRes.data as TeamTacticalProfileV2[]).forEach((p) => {
+            map[p.team] = p;
+          });
+          setProfiles(map);
+        }
+        if (v1Res.data) {
+          setV1Predictions(v1Res.data as V1MatchPrediction[]);
+        }
+      } catch (err) {
+        if (!isCancelled) {
+          setGwError(err instanceof Error ? err.message : 'Unknown query error');
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingGw(false);
+          setIsInitialLoading(false);
+        }
       }
-      if (profRes.data) {
-        const map: Record<string, TeamTacticalProfileV2> = {};
-        (profRes.data as TeamTacticalProfileV2[]).forEach((p) => {
-          map[p.team] = p;
-        });
-        setProfiles(map);
-      }
-      if (v1Res.data) {
-        setV1Predictions(v1Res.data as V1MatchPrediction[]);
-      }
-      setIsLoadingGw(false);
     }
 
     fetchFullDataset();
+
+    return () => {
+      isCancelled = true;
+    };
   }, []);
 
   // Filter matches for selected matchday (strict integer comparison)
@@ -273,6 +296,8 @@ export default function V2DashboardPage() {
     };
   }, [filteredMatches, isPastRound]);
 
+  const isPredictionsRebuilding = !isInitialLoading && !gwError && v2Predictions.length === 0;
+
   return (
     <main className="min-h-screen px-4 py-8 text-slate-900 sm:px-6 lg:px-8 selection:bg-brand-green selection:text-brand-black dark:text-neutral-100">
       <div className="relative mx-auto max-w-5xl">
@@ -297,7 +322,56 @@ export default function V2DashboardPage() {
           </p>
         </div>
 
-        {/* Dual-Model Comparison Toggle Bar */}
+        {isInitialLoading ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-300/80 bg-white/95 p-12 text-center shadow-sm shadow-slate-900/[0.04] dark:border-neutral-800 dark:bg-neutral-900/30 dark:shadow-none">
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-brand-green-day dark:border-emerald-500 border-t-transparent mb-3" />
+            <p className="text-sm text-slate-800 dark:text-neutral-300 font-medium">
+              Loading V2 matchday predictions...
+            </p>
+            <p className="text-xs text-slate-600 dark:text-neutral-500 mt-1">
+              Connecting to Supabase match predictions database
+            </p>
+          </div>
+        ) : isPredictionsRebuilding ? (
+          <section
+            aria-label="Predictions V2 rebuilding status"
+            className="rounded-2xl border border-slate-300/80 bg-white/95 p-8 text-center shadow-sm shadow-slate-900/[0.04] backdrop-blur-md sm:p-12 dark:border-neutral-800 dark:bg-neutral-900/60 dark:shadow-none"
+          >
+            <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300">
+              <span className="h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400" />
+              Engine Rebuild In Progress
+            </span>
+
+            <h2 className="mt-4 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+              Predictions V2 Rebuilding
+            </h2>
+
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-neutral-400">
+              The tactical clash and matchday probability engine is currently being rebuilt on
+              clean, verified match data. Predictions and accuracy tracking will return here
+              automatically once the V2 pipeline repopulates.
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/visualizer"
+                className="inline-flex items-center gap-2 rounded-xl bg-brand-green-day px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-brand-green-day/20 transition-all hover:bg-[#008C3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:bg-emerald-500 dark:text-neutral-950 dark:shadow-emerald-500/20 dark:hover:bg-emerald-400"
+              >
+                <span>Open Trajectory Visualizer</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+              <Link
+                href="/matches"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300/90 bg-slate-50 px-5 py-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+              >
+                <span>Explore Gameweek Matches</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          </section>
+        ) : (
+          <>
+            {/* Dual-Model Comparison Toggle Bar */}
         <div className="mb-8 rounded-2xl border border-slate-300/80 bg-white/95 p-4 sm:p-5 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-4 dark:border-neutral-800 dark:bg-neutral-900/60 dark:shadow-none">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
@@ -534,6 +608,8 @@ export default function V2DashboardPage() {
         </div>
 
         {/* Methodology Notes Footer */}
+        </>
+        )}
         <footer className="mt-16 border-t border-slate-300/80 pt-8 text-center text-xs text-slate-600 space-y-2 dark:border-neutral-900 dark:text-neutral-400">
           <p>
             V2 Multi-Pillar Tactical Engine • Calibrated Softmax • Form Weighting (
