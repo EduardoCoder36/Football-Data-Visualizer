@@ -737,6 +737,28 @@ Every backtest report must output the full ablation ladder head-to-head:
 - **Untouched:** `.github/workflows/sync.yml`, `services/sync-worker/`, `dev.*`, frontend UI components, and Supabase schema/rows (Slice 2 migration **not** executed).
 - **Next Manual Step:** Review and execute [20261219170000_spec010_slice2_v2_model.sql](file:///d:/Projects/Football-Data-Visualizer/supabase/migrations/20261219170000_spec010_slice2_v2_model.sql) in the Supabase SQL Editor, then run `compute_tactical_profiles_v2.py` and `sync_upcoming_predictions_v2.py` without `--dry-run` before starting Slice 3 (UI & Workflow Cutover).
 
+---
+
+## Slice 3 Dev Handoff (UI Cutover & GitHub Actions Automation)
+
+**Completed:** `2026-12-19` — Scope strictly limited to **Slice 3** (queries/types, frontend UI cutover, and `.github/workflows/update_predictions_v2.yml`).
+
+### Files Modified
+- [teamMetricsService.ts](file:///d:/Projects/Football-Data-Visualizer/services/teamMetricsService.ts) — Queries strictly Spec 010 free-contract `public.match_raw_stats` columns (`expected_goals`, `expected_goals_conceded`, `shots_total`, `shots_on_target`, `corners`, `fouls`), joins by `team_id`, drops `possession_pct`/`shots_off_target`/`shots_blocked`, replaces `cum_shots_off_target` with `cum_shots_total` and `cum_fouls`, and propagates honest `NULL` lag (never coercing missing metrics to `0`).
+- [matches.ts](file:///d:/Projects/Football-Data-Visualizer/lib/queries/matches.ts) — Rewired `team_tactical_profiles_v2` (5 pillars + defensive clash counterparts + verified per-90 rates), `match_predictions_v2` (`model_version`, `lambda_home`/`lambda_away`, `rest_scope`, rest/availability modifiers, 4 clash deltas), and `team_availability_snapshots` (`available_minutes_share`, `unavailable_players`). Zero dropped metrics and zero `match_market_odds` reads.
+- [TrajectoryChart.tsx](file:///d:/Projects/Football-Data-Visualizer/components/analytics/TrajectoryChart.tsx) — Updated semantic dual-axis grouping and defaults for `cum_shots_total` and `cum_fouls`, switched `hasAdvancedRawMetrics` to genuine `NULL` checks, filtered null tooltip entries, and set `connectNulls={false}` in Team Metrics mode so lagging points gap cleanly rather than plotting `0`.
+- [MatchTelemetryCard.tsx](file:///d:/Projects/Football-Data-Visualizer/components/matches/MatchTelemetryCard.tsx) — Rewired KPI 3 (`Dixon-Coles V2` + `Proj xG λ_H–λ_A`), KPI 4 (`xG & Chance Threat`), KPI 6 (`Squad Availability`), Chart 2 (`Team Profile Pillars (0–100)`), Chart 3 (`Per-90 Volume & Discipline` with dual-axis `Yellows/90 Avg`), and Chart 4 (`Scoring Output & Model Band`). Kept empty states strictly as genuine null guards.
+- [MatchMetricsTable.tsx](file:///d:/Projects/Football-Data-Visualizer/components/matches/MatchMetricsTable.tsx) — Replaced dropped columns with `Projected xG (λ)`, `Form Score`, `Quality Floor / Ceiling`, `Matches Played (xG / CSV)`, `xG / xGA /90`, `Shots / SOT /90`, `Corners / Saves /90`, `Fouls / Yellows /90`, `Rest Days (PL/CL)`, and `Squad Availability`.
+- [V2MatchCard.tsx](file:///d:/Projects/Football-Data-Visualizer/components/models/V2MatchCard.tsx) — Removed legacy V1 comparison types/UI; wired the 4 redesigned directional clash tug-of-war rows (`Chance Creation vs Defensive Solidity`, `Finishing Accuracy vs Shot Suppression`, `Territorial Pressure vs Box Resistance`, `Match Discipline Edge`), `Form X`, `Proj xG λ_H–λ_A`, `Short Rest (PL/CL): X.Xd` (`rest_days < 5.0`), and `Squad Avail: XX%` (`available_minutes_share < 0.85`).
+- [page.tsx](file:///d:/Projects/Football-Data-Visualizer/app/v2/page.tsx) — Removed legacy V1 fetch/comparison toggle and filtered strictly for `model_version = 'v2.2-dc-free'`; displays live accuracy banners only when finished locked `v2.2-dc-free` predictions exist; updated copy to reflect the £0/month Free Data Contract and PL/CL rest scope.
+- [update_predictions_v2.yml](file:///d:/Projects/Football-Data-Visualizer/.github/workflows/update_predictions_v2.yml) — Configured `workflow_dispatch`, daily `0 6 * * *`, and post-matchday `30 23 * * 0,1,3,6` crons running the 4 free-contract scripts in strict order (`ingest_fpl_match_stats.py` → `ingest_football_data_uk.py` → `compute_tactical_profiles_v2.py` → `sync_upcoming_predictions_v2.py`), with `$GITHUB_STEP_SUMMARY` reporting and `if: failure()` GitHub Issue alerts.
+
+### Guardrails & Checks
+- **Type check:** `npx tsc --noEmit` — exit `0` (0 errors).
+- **Guardrail grep:** `0` references to `match_market_odds` or dropped metrics across `app/`, `components/`, `lib/`, `services/`.
+- **Untouched:** `.github/workflows/sync.yml`, `services/sync-worker/`, `dev.*`, and disabled workflows `sync_predictions.yml` / `update_predictions.yml`.
+
+
 
 
 

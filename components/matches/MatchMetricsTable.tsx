@@ -5,11 +5,11 @@ export interface MatchMetricsTableProps {
   match: MatchTelemetryData;
 }
 
-function fmt(val: string | number | null | undefined): string {
+function fmt(val: string | number | null | undefined, digits = 1): string {
   if (val === null || val === undefined || val === '') return '—';
   if (typeof val === 'number') {
     if (Number.isNaN(val)) return '—';
-    return Number.isInteger(val) ? String(val) : val.toFixed(1);
+    return Number.isInteger(val) && digits === 0 ? String(val) : val.toFixed(digits);
   }
   return String(val);
 }
@@ -19,11 +19,19 @@ function fmtSignedDelta(val: number | null | undefined): string {
   return val > 0 ? `+${val}` : String(val);
 }
 
+function fmtPct(share: number | null | undefined): string {
+  if (share === null || share === undefined || Number.isNaN(share)) return '—';
+  return `${Math.round(share * 100)}%`;
+}
+
 export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) => {
   const hTac = match.home.tactical;
   const aTac = match.away.tactical;
   const hTraj = match.home.trajectoryAtMatchday;
   const aTraj = match.away.trajectoryAtMatchday;
+  const hAvail = match.home.availability;
+  const aAvail = match.away.availability;
+  const pred = match.predictionV2;
   const hasTacticalData = Boolean(hTac || aTac);
 
   const homePaceDelta =
@@ -35,21 +43,28 @@ export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) =
       ? aTraj.cumulative_points - aTraj.baseline_points
       : null;
 
+  const restScopeLabel =
+    pred?.rest_scope === 'PL_CL'
+      ? 'Rest Days (PL/CL)'
+      : pred?.rest_scope === 'PL_ONLY'
+        ? 'Rest Days (PL)'
+        : 'Rest Days (PL/CL)';
+
   const rows: { label: string; homeVal: string; awayVal: string }[] = [
     {
       label: 'Season Points (Cum.)',
-      homeVal: fmt(hTraj?.cumulative_points),
-      awayVal: fmt(aTraj?.cumulative_points),
+      homeVal: fmt(hTraj?.cumulative_points, 0),
+      awayVal: fmt(aTraj?.cumulative_points, 0),
     },
     {
       label: 'Season GF / GA',
       homeVal:
         hTraj !== null
-          ? `${fmt(hTraj.cumulative_goals_for)} / ${fmt(hTraj.cumulative_goals_against)}`
+          ? `${fmt(hTraj.cumulative_goals_for, 0)} / ${fmt(hTraj.cumulative_goals_against, 0)}`
           : '—',
       awayVal:
         aTraj !== null
-          ? `${fmt(aTraj.cumulative_goals_for)} / ${fmt(aTraj.cumulative_goals_against)}`
+          ? `${fmt(aTraj.cumulative_goals_for, 0)} / ${fmt(aTraj.cumulative_goals_against, 0)}`
           : '—',
     },
     {
@@ -58,45 +73,41 @@ export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) =
       awayVal: fmtSignedDelta(awayPaceDelta),
     },
     {
-      label: 'Same-Opponent Points (Cum.)',
-      homeVal: fmt(hTraj?.same_opponent_points),
-      awayVal: fmt(aTraj?.same_opponent_points),
+      label: 'Prior-Season Fixture Score',
+      homeVal: fmt(match.prior_home_score, 0),
+      awayVal: fmt(match.prior_away_score, 0),
     },
     {
-      label: 'Same-Opponent GF / GA',
+      label: 'Dixon-Coles Win Probability',
+      homeVal: pred ? `${Math.round(pred.prob_home * 100)}%` : '—',
+      awayVal: pred ? `${Math.round(pred.prob_away * 100)}%` : '—',
+    },
+    {
+      label: 'Projected xG (λ)',
+      homeVal: fmt(pred?.lambda_home, 2),
+      awayVal: fmt(pred?.lambda_away, 2),
+    },
+    {
+      label: 'Form Score (0–100)',
+      homeVal: fmt(pred?.home_form ?? hTac?.form_score, 1),
+      awayVal: fmt(pred?.away_form ?? aTac?.form_score, 1),
+    },
+    {
+      label: 'Quality Floor / Ceiling',
       homeVal:
-        hTraj?.same_opponent_goals_for !== null &&
-        hTraj?.same_opponent_goals_for !== undefined &&
-        hTraj?.same_opponent_goals_against !== null &&
-        hTraj?.same_opponent_goals_against !== undefined
-          ? `${fmt(hTraj.same_opponent_goals_for)} / ${fmt(hTraj.same_opponent_goals_against)}`
+        hTac?.floor !== null &&
+        hTac?.floor !== undefined &&
+        hTac?.ceiling !== null &&
+        hTac?.ceiling !== undefined
+          ? `${fmt(hTac.floor, 1)} – ${fmt(hTac.ceiling, 1)}`
           : '—',
       awayVal:
-        aTraj?.same_opponent_goals_for !== null &&
-        aTraj?.same_opponent_goals_for !== undefined &&
-        aTraj?.same_opponent_goals_against !== null &&
-        aTraj?.same_opponent_goals_against !== undefined
-          ? `${fmt(aTraj.same_opponent_goals_for)} / ${fmt(aTraj.same_opponent_goals_against)}`
+        aTac?.floor !== null &&
+        aTac?.floor !== undefined &&
+        aTac?.ceiling !== null &&
+        aTac?.ceiling !== undefined
+          ? `${fmt(aTac.floor, 1)} – ${fmt(aTac.ceiling, 1)}`
           : '—',
-    },
-    {
-      label: 'Prior-Season Fixture Score',
-      homeVal: fmt(match.prior_home_score),
-      awayVal: fmt(match.prior_away_score),
-    },
-    {
-      label: 'V2 Win Probability',
-      homeVal: match.predictionV2
-        ? `${Math.round(match.predictionV2.prob_home * 100)}%`
-        : '—',
-      awayVal: match.predictionV2
-        ? `${Math.round(match.predictionV2.prob_away * 100)}%`
-        : '—',
-    },
-    {
-      label: 'Matches Played (Profile)',
-      homeVal: fmt(hTac?.matches_played),
-      awayVal: fmt(aTac?.matches_played),
     },
     {
       label: 'Tactical Archetype',
@@ -104,40 +115,81 @@ export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) =
       awayVal: fmt(aTac?.archetype),
     },
     {
-      label: 'Quality Floor / Ceiling',
+      label: 'Matches Played (xG / CSV)',
       homeVal:
-        hTac?.floor !== null && hTac?.floor !== undefined && hTac?.ceiling !== null && hTac?.ceiling !== undefined
-          ? `${fmt(hTac.floor)} – ${fmt(hTac.ceiling)}`
+        hTac?.xg_matches_played !== null && hTac?.csv_matches_played !== null
+          ? `${fmt(hTac?.xg_matches_played, 0)} / ${fmt(hTac?.csv_matches_played, 0)}`
+          : fmt(hTac?.matches_played, 0),
+      awayVal:
+        aTac?.xg_matches_played !== null && aTac?.csv_matches_played !== null
+          ? `${fmt(aTac?.xg_matches_played, 0)} / ${fmt(aTac?.csv_matches_played, 0)}`
+          : fmt(aTac?.matches_played, 0),
+    },
+    {
+      label: 'xG /90 | xGA /90',
+      homeVal:
+        hTac?.xg_p90 !== null || hTac?.xga_p90 !== null
+          ? `${fmt(hTac?.xg_p90, 2)} | ${fmt(hTac?.xga_p90, 2)}`
           : '—',
       awayVal:
-        aTac?.floor !== null && aTac?.floor !== undefined && aTac?.ceiling !== null && aTac?.ceiling !== undefined
-          ? `${fmt(aTac.floor)} – ${fmt(aTac.ceiling)}`
+        aTac?.xg_p90 !== null || aTac?.xga_p90 !== null
+          ? `${fmt(aTac?.xg_p90, 2)} | ${fmt(aTac?.xga_p90, 2)}`
           : '—',
     },
     {
-      label: 'Tackles Won',
-      homeVal: fmt(hTac?.tackles_won),
-      awayVal: fmt(aTac?.tackles_won),
+      label: 'Shots /90 | SOT /90',
+      homeVal:
+        hTac?.shots_p90 !== null || hTac?.sot_p90 !== null
+          ? `${fmt(hTac?.shots_p90, 1)} | ${fmt(hTac?.sot_p90, 1)}`
+          : '—',
+      awayVal:
+        aTac?.shots_p90 !== null || aTac?.sot_p90 !== null
+          ? `${fmt(aTac?.shots_p90, 1)} | ${fmt(aTac?.sot_p90, 1)}`
+          : '—',
     },
     {
-      label: 'Interceptions',
-      homeVal: fmt(hTac?.interceptions),
-      awayVal: fmt(aTac?.interceptions),
+      label: 'Corners /90 | Saves /90',
+      homeVal:
+        hTac?.corners_p90 !== null || hTac?.saves_p90 !== null
+          ? `${fmt(hTac?.corners_p90, 1)} | ${fmt(hTac?.saves_p90, 1)}`
+          : '—',
+      awayVal:
+        aTac?.corners_p90 !== null || aTac?.saves_p90 !== null
+          ? `${fmt(aTac?.corners_p90, 1)} | ${fmt(aTac?.saves_p90, 1)}`
+          : '—',
     },
     {
-      label: 'Crosses',
-      homeVal: fmt(hTac?.crosses),
-      awayVal: fmt(aTac?.crosses),
+      label: 'Fouls /90 | Yellows /90',
+      homeVal:
+        hTac?.fouls_p90 !== null || hTac?.yellows_p90 !== null
+          ? `${fmt(hTac?.fouls_p90, 1)} | ${fmt(hTac?.yellows_p90, 2)}`
+          : '—',
+      awayVal:
+        aTac?.fouls_p90 !== null || aTac?.yellows_p90 !== null
+          ? `${fmt(aTac?.fouls_p90, 1)} | ${fmt(aTac?.yellows_p90, 2)}`
+          : '—',
     },
     {
-      label: 'Fouls Committed',
-      homeVal: fmt(hTac?.fouls),
-      awayVal: fmt(aTac?.fouls),
+      label: restScopeLabel,
+      homeVal:
+        pred?.home_rest_days !== null && pred?.home_rest_days !== undefined
+          ? `${pred.home_rest_days.toFixed(1)}d${pred.home_fatigued ? ' (Short)' : ''}`
+          : '—',
+      awayVal:
+        pred?.away_rest_days !== null && pred?.away_rest_days !== undefined
+          ? `${pred.away_rest_days.toFixed(1)}d${pred.away_fatigued ? ' (Short)' : ''}`
+          : '—',
     },
     {
-      label: 'Yellow Cards',
-      homeVal: fmt(hTac?.yellow_cards),
-      awayVal: fmt(aTac?.yellow_cards),
+      label: 'Squad Availability',
+      homeVal:
+        hAvail.available_minutes_share !== null
+          ? `${fmtPct(hAvail.available_minutes_share)} (${fmt(hAvail.unavailable_players, 0)} out)`
+          : '—',
+      awayVal:
+        aAvail.available_minutes_share !== null
+          ? `${fmtPct(aAvail.available_minutes_share)} (${fmt(aAvail.unavailable_players, 0)} out)`
+          : '—',
     },
   ];
 
@@ -147,9 +199,9 @@ export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) =
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
           Detailed Match &amp; Club Metrics
         </h4>
-        {(!hasTacticalData || !match.predictionV2) && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300">
-            Tactical &amp; V2 prediction fields unavailable during rebuild
+        {!hasTacticalData && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300/80 bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+            Club profile metrics pending
           </span>
         )}
       </div>

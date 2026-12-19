@@ -57,9 +57,14 @@ function getStatusBadgeClasses(status: MatchTelemetryData['status']): string {
   }
 }
 
-function fmtNum(val: number | null | undefined, suffix = ''): string {
+function fmtNum(val: number | null | undefined, digits = 1, suffix = ''): string {
   if (val === null || val === undefined || Number.isNaN(val)) return '—';
-  return `${Number.isInteger(val) ? val : val.toFixed(1)}${suffix}`;
+  return `${Number.isInteger(val) && digits === 0 ? val : val.toFixed(digits)}${suffix}`;
+}
+
+function fmtPct(share: number | null | undefined): string {
+  if (share === null || share === undefined || Number.isNaN(share)) return '—';
+  return `${Math.round(share * 100)}%`;
 }
 
 function computeMatchPoints(
@@ -74,14 +79,14 @@ function computeMatchPoints(
   return { homePts: 1, awayPts: 1 };
 }
 
-function TelemetryRebuildPlaceholder({ description }: { description: string }) {
+function TelemetryNullPlaceholder({ description }: { description: string }) {
   return (
     <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-300/90 bg-white/75 px-4 py-6 text-center dark:border-slate-700/80 dark:bg-brand-black/50">
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300">
-        <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
-        Unavailable during V2 rebuild
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300/80 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-700 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+        <span className="h-1.5 w-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
+        Pending verified telemetry
       </span>
-      <p className="mt-2 max-w-[240px] text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+      <p className="mt-2 max-w-[260px] text-xs leading-relaxed text-slate-600 dark:text-slate-400">
         {description}
       </p>
     </div>
@@ -132,7 +137,7 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
     return d > 0 ? `+${d}` : `${d}`;
   };
 
-  // Chart 1: Season Points Trajectory up to fixture matchday (or latest available)
+  // Chart 1: Season Points Trajectory (unchanged — public.team_trajectories)
   const pointsChartData = useMemo(() => {
     return match.trajectorySeries.map((pt) => ({
       gw: pt.games_played,
@@ -143,166 +148,167 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
     }));
   }, [match.trajectorySeries]);
 
-  // Chart 2: Tactical Pillar Clash
+  // Chart 2: Team Profile Pillars (0–100) — 5 contract-verified pillars
   const pillarChartData = useMemo(() => {
     const ht = match.home.tactical;
     const at = match.away.tactical;
     return [
       {
-        pillar: 'Control',
-        home: ht?.score_control ?? 0,
-        away: at?.score_control ?? 0,
+        pillar: 'Threat (xG)',
+        home: ht?.idx_attacking_threat ?? null,
+        away: at?.idx_attacking_threat ?? null,
       },
       {
-        pillar: 'Transition',
-        home: ht?.score_transition ?? 0,
-        away: at?.score_transition ?? 0,
+        pillar: 'Finishing',
+        home: ht?.idx_finishing_accuracy ?? null,
+        away: at?.idx_finishing_accuracy ?? null,
       },
       {
-        pillar: 'Direct',
-        home: ht?.score_direct ?? 0,
-        away: at?.score_direct ?? 0,
+        pillar: 'Territory',
+        home: ht?.idx_territorial_pressure ?? null,
+        away: at?.idx_territorial_pressure ?? null,
       },
       {
-        pillar: 'Possession',
-        home: ht?.possession ?? 0,
-        away: at?.possession ?? 0,
+        pillar: 'Defense',
+        home: ht?.idx_defensive_solidity ?? null,
+        away: at?.idx_defensive_solidity ?? null,
       },
       {
-        pillar: 'Chaos',
-        home: ht?.chaos_index ?? 0,
-        away: at?.chaos_index ?? 0,
+        pillar: 'Discipline',
+        home: ht?.idx_discipline ?? null,
+        away: at?.idx_discipline ?? null,
       },
     ];
   }, [match.home.tactical, match.away.tactical]);
 
-  // Chart 3: Per-90 Pressing & Discipline (ComposedChart: Bars for p90, Line for Yellow Cards/match or total)
-  const pressingChartData = useMemo(() => {
+  // Chart 3: Per-90 Volume & Discipline (Shots, SOT, Corners, Fouls + Yellows/90 overlay line)
+  const volumeChartData = useMemo(() => {
     const ht = match.home.tactical;
     const at = match.away.tactical;
-    const homeMp = ht?.matches_played && ht.matches_played > 0 ? ht.matches_played : 1;
-    const awayMp = at?.matches_played && at.matches_played > 0 ? at.matches_played : 1;
+
+    const avgYellows =
+      ht?.yellows_p90 !== null &&
+      ht?.yellows_p90 !== undefined &&
+      at?.yellows_p90 !== null &&
+      at?.yellows_p90 !== undefined
+        ? Number(((ht.yellows_p90 + at.yellows_p90) / 2).toFixed(2))
+        : ht?.yellows_p90 ?? at?.yellows_p90 ?? null;
 
     return [
       {
-        metric: 'Tkl+Int /90',
-        home: ht?.tkl_int_p90 ?? 0,
-        away: at?.tkl_int_p90 ?? 0,
-        cardsPerMatch: 0,
+        metric: 'Shots /90',
+        home: ht?.shots_p90 ?? null,
+        away: at?.shots_p90 ?? null,
+        yellowsAvg: null,
       },
       {
-        metric: 'Crosses /90',
-        home: ht?.crosses_p90 ?? 0,
-        away: at?.crosses_p90 ?? 0,
-        cardsPerMatch: 0,
+        metric: 'SOT /90',
+        home: ht?.sot_p90 ?? null,
+        away: at?.sot_p90 ?? null,
+        yellowsAvg: null,
+      },
+      {
+        metric: 'Corners /90',
+        home: ht?.corners_p90 ?? null,
+        away: at?.corners_p90 ?? null,
+        yellowsAvg: null,
       },
       {
         metric: 'Fouls /90',
-        home: ht?.fouls_p90 ?? 0,
-        away: at?.fouls_p90 ?? 0,
-        cardsPerMatch: 0,
-      },
-      {
-        metric: 'Yellows /90',
-        home: ht?.yellow_cards !== null && ht?.yellow_cards !== undefined ? Number((ht.yellow_cards / homeMp).toFixed(2)) : 0,
-        away: at?.yellow_cards !== null && at?.yellow_cards !== undefined ? Number((at.yellow_cards / awayMp).toFixed(2)) : 0,
-        cardsPerMatch:
-          Number(
-            (
-              ((ht?.yellow_cards ?? 0) / homeMp + (at?.yellow_cards ?? 0) / awayMp) /
-              2
-            ).toFixed(2)
-          ),
+        home: ht?.fouls_p90 ?? null,
+        away: at?.fouls_p90 ?? null,
+        yellowsAvg: avgYellows,
       },
     ];
   }, [match.home.tactical, match.away.tactical]);
 
-  // Chart 4: Attacking Output & Rating Ceiling
-  const outputRatingData = useMemo(() => {
+  // Chart 4: Scoring Output & Model Band (Goals For, xG For, Goals Agst, Floor, Ceiling + Midpoint line)
+  const outputBandData = useMemo(() => {
     const hTraj = match.home.trajectoryAtMatchday ?? match.home.latestTrajectory;
     const aTraj = match.away.trajectoryAtMatchday ?? match.away.latestTrajectory;
     const ht = match.home.tactical;
     const at = match.away.tactical;
 
+    const homeXgFor =
+      ht?.xg_p90 !== null &&
+      ht?.xg_p90 !== undefined &&
+      ht?.xg_matches_played !== null &&
+      ht?.xg_matches_played !== undefined
+        ? Number((ht.xg_p90 * ht.xg_matches_played).toFixed(1))
+        : null;
+    const awayXgFor =
+      at?.xg_p90 !== null &&
+      at?.xg_p90 !== undefined &&
+      at?.xg_matches_played !== null &&
+      at?.xg_matches_played !== undefined
+        ? Number((at.xg_p90 * at.xg_matches_played).toFixed(1))
+        : null;
+
+    const floorMid =
+      ht?.floor !== null &&
+      ht?.floor !== undefined &&
+      at?.floor !== null &&
+      at?.floor !== undefined
+        ? Number(((ht.floor + at.floor) / 2).toFixed(1))
+        : null;
+    const ceilMid =
+      ht?.ceiling !== null &&
+      ht?.ceiling !== undefined &&
+      at?.ceiling !== null &&
+      at?.ceiling !== undefined
+        ? Number(((ht.ceiling + at.ceiling) / 2).toFixed(1))
+        : null;
+
     return [
       {
         metric: 'Goals For',
-        home: hTraj?.cumulative_goals_for ?? ht?.goals_scored ?? 0,
-        away: aTraj?.cumulative_goals_for ?? at?.goals_scored ?? 0,
-        ceilingRef: null,
+        home: hTraj?.cumulative_goals_for ?? null,
+        away: aTraj?.cumulative_goals_for ?? null,
+        bandRef: null,
+      },
+      {
+        metric: 'xG For',
+        home: homeXgFor,
+        away: awayXgFor,
+        bandRef: null,
       },
       {
         metric: 'Goals Agst',
-        home: hTraj?.cumulative_goals_against ?? 0,
-        away: aTraj?.cumulative_goals_against ?? 0,
-        ceilingRef: null,
+        home: hTraj?.cumulative_goals_against ?? null,
+        away: aTraj?.cumulative_goals_against ?? null,
+        bandRef: null,
       },
       {
         metric: 'Floor',
-        home: ht?.floor ?? 0,
-        away: at?.floor ?? 0,
-        ceilingRef: Number((((ht?.floor ?? 0) + (at?.floor ?? 0)) / 2).toFixed(1)),
+        home: ht?.floor ?? null,
+        away: at?.floor ?? null,
+        bandRef: floorMid,
       },
       {
         metric: 'Ceiling',
-        home: ht?.ceiling ?? 0,
-        away: at?.ceiling ?? 0,
-        ceilingRef: Number((((ht?.ceiling ?? 0) + (at?.ceiling ?? 0)) / 2).toFixed(1)),
-      },
-      {
-        metric: 'Top FM OVR',
-        home: match.home.squadFm.topRating ?? 0,
-        away: match.away.squadFm.topRating ?? 0,
-        ceilingRef: Number(
-          (
-            ((match.home.squadFm.topRating ?? 0) + (match.away.squadFm.topRating ?? 0)) /
-            2
-          ).toFixed(1)
-        ),
+        home: ht?.ceiling ?? null,
+        away: at?.ceiling ?? null,
+        bandRef: ceilMid,
       },
     ];
   }, [match]);
 
-  const hasTacticalProfiles = Boolean(match.home.tactical || match.away.tactical);
-
-  const hasPillarMetrics = Boolean(
-    hasTacticalProfiles &&
-      [
-        match.home.tactical?.score_control,
-        match.away.tactical?.score_control,
-        match.home.tactical?.score_transition,
-        match.away.tactical?.score_transition,
-        match.home.tactical?.score_direct,
-        match.away.tactical?.score_direct,
-        match.home.tactical?.possession,
-        match.away.tactical?.possession,
-        match.home.tactical?.chaos_index,
-        match.away.tactical?.chaos_index,
-      ].some((v) => v !== null && v !== undefined)
+  const hasPillarMetrics = useMemo(
+    () => pillarChartData.some((d) => d.home !== null || d.away !== null),
+    [pillarChartData]
   );
 
-  const hasPressingMetrics = Boolean(
-    hasTacticalProfiles &&
-      [
-        match.home.tactical?.tkl_int_p90,
-        match.away.tactical?.tkl_int_p90,
-        match.home.tactical?.crosses_p90,
-        match.away.tactical?.crosses_p90,
-        match.home.tactical?.fouls_p90,
-        match.away.tactical?.fouls_p90,
-        match.home.tactical?.yellow_cards,
-        match.away.tactical?.yellow_cards,
-      ].some((v) => v !== null && v !== undefined)
+  const hasVolumeMetrics = useMemo(
+    () => volumeChartData.some((d) => d.home !== null || d.away !== null || d.yellowsAvg !== null),
+    [volumeChartData]
   );
 
-  const hasRatingCeilingMetrics = Boolean(
-    hasTacticalProfiles &&
-      [
-        match.home.tactical?.floor,
-        match.away.tactical?.floor,
-        match.home.tactical?.ceiling,
-        match.away.tactical?.ceiling,
-      ].some((v) => v !== null && v !== undefined)
+  const hasOutputBandMetrics = useMemo(
+    () =>
+      outputBandData.some(
+        (d) => (d.metric === 'Floor' || d.metric === 'Ceiling') && (d.home !== null || d.away !== null)
+      ),
+    [outputBandData]
   );
 
   const combinedChaos =
@@ -319,15 +325,17 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
     ? `${Math.round(match.predictionV2.prob_home * 100)}% / ${Math.round(
         match.predictionV2.prob_draw * 100
       )}% / ${Math.round(match.predictionV2.prob_away * 100)}%`
-    : 'Rebuilding';
+    : 'Unavailable';
 
   const favoredLabel = match.predictionV2
-    ? match.predictionV2.favored === 'Home'
-      ? `${match.home.team.tla} Favoured`
-      : match.predictionV2.favored === 'Away'
-        ? `${match.away.team.tla} Favoured`
-        : 'Draw Lean'
-    : 'V2 Forecast unavailable during rebuild';
+    ? match.predictionV2.lambda_home !== null && match.predictionV2.lambda_away !== null
+      ? `Proj xG ${match.predictionV2.lambda_home.toFixed(2)}–${match.predictionV2.lambda_away.toFixed(2)}`
+      : match.predictionV2.favored === 'Home'
+        ? `${match.home.team.tla} Favoured`
+        : match.predictionV2.favored === 'Away'
+          ? `${match.away.team.tla} Favoured`
+          : 'Draw Lean'
+    : 'No V2 forecast stored yet';
 
   const htText =
     match.half_time_home_score !== null && match.half_time_away_score !== null
@@ -401,12 +409,6 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
 
           {/* Status & Spotlight Tags */}
           <div className="flex flex-wrap items-center gap-2">
-            {!match.predictionV2 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
-                V2 Forecast unavailable during rebuild
-              </span>
-            )}
             {match.spotlightTag && (
               <span className="inline-flex items-center rounded-full border border-brand-cyan-day/35 bg-brand-cyan-day/10 px-2.5 py-0.5 text-[11px] font-bold text-brand-cyan-day dark:border-brand-cyan/35 dark:bg-brand-cyan/15 dark:text-brand-cyan">
                 {match.spotlightTag}
@@ -471,44 +473,42 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
           </div>
         </div>
 
-        {/* 3. Model Probabilities V2 (Orange) */}
+        {/* 3. Model Probs V2 (Orange) */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 border-t-2 border-t-orange-500 dark:border-slate-800 dark:bg-brand-stadium/60 dark:border-t-orange-400">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-            Model Probs (V2)
+            Dixon-Coles V2
           </div>
           {match.predictionV2 ? (
             <>
               <div className="mt-1 font-mono text-sm font-black tabular-nums text-slate-900 sm:text-base dark:text-white">
                 {probText}
               </div>
-              <div className="mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+              <div className="mt-0.5 font-mono text-[11px] font-medium text-slate-600 dark:text-slate-400">
                 {favoredLabel}
               </div>
             </>
           ) : (
             <>
-              <div className="mt-1 text-xs font-bold text-amber-800 dark:text-amber-300">
-                Unavailable
+              <div className="mt-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+                —
               </div>
-              <div className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+              <div className="mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
                 {favoredLabel}
               </div>
             </>
           )}
         </div>
 
-        {/* 4. Possession & Control (Purple) */}
+        {/* 4. xG & Chance Threat (Purple) */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 border-t-2 border-t-purple-500 dark:border-slate-800 dark:bg-brand-stadium/60 dark:border-t-purple-400">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-            Possession &amp; Ctrl
+            xG &amp; Chance Threat
           </div>
           <div className="mt-1 font-mono text-base font-black tabular-nums text-slate-900 dark:text-white">
-            {fmtNum(match.home.tactical?.possession, '%')} vs{' '}
-            {fmtNum(match.away.tactical?.possession, '%')}
+            {fmtNum(match.home.tactical?.xg_p90, 2)} vs {fmtNum(match.away.tactical?.xg_p90, 2)}
           </div>
           <div className="mt-0.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
-            Ctrl: {fmtNum(match.home.tactical?.score_control)} vs{' '}
-            {fmtNum(match.away.tactical?.score_control)}
+            xGA: {fmtNum(match.home.tactical?.xga_p90, 2)} vs {fmtNum(match.away.tactical?.xga_p90, 2)}
           </div>
         </div>
 
@@ -527,16 +527,18 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
           </div>
         </div>
 
-        {/* 6. Squad FM Rating (Amber) */}
+        {/* 6. Squad Availability (Amber) */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 border-t-2 border-t-amber-500 dark:border-slate-800 dark:bg-brand-stadium/60 dark:border-t-amber-400">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-            Squad FM Rating
+            Squad Availability
           </div>
           <div className="mt-1 font-mono text-base font-black tabular-nums text-slate-900 dark:text-white">
-            {fmtNum(match.home.squadFm.avgRating)} vs {fmtNum(match.away.squadFm.avgRating)}
+            {fmtPct(match.home.availability.available_minutes_share)} vs{' '}
+            {fmtPct(match.away.availability.available_minutes_share)}
           </div>
           <div className="mt-0.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
-            Top: {fmtNum(match.home.squadFm.topRating)} / {fmtNum(match.away.squadFm.topRating)}
+            Out: {fmtNum(match.home.availability.unavailable_players, 0)} /{' '}
+            {fmtNum(match.away.availability.unavailable_players, 0)}
           </div>
         </div>
       </div>
@@ -617,14 +619,14 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
           </div>
         </div>
 
-        {/* Chart 2: Tactical Pillar Clash */}
+        {/* Chart 2: Team Profile Pillars (0–100) */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-brand-stadium/40">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-              Tactical Pillar Clash
+              Team Profile Pillars (0–100)
             </h3>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              0–100 Index Scale
+              Free-Contract Indices
             </span>
           </div>
           <div className="h-56 w-full">
@@ -659,25 +661,25 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <TelemetryRebuildPlaceholder description="Tactical pillar clash indices are being rebuilt on clean V2 club profiles." />
+              <TelemetryNullPlaceholder description="Team profile pillar indices will appear once club profiles are populated." />
             )}
           </div>
         </div>
 
-        {/* Chart 3: Per-90 Pressing & Discipline */}
+        {/* Chart 3: Per-90 Volume & Discipline */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-brand-stadium/40">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-              Per-90 Pressing &amp; Discipline
+              Per-90 Volume &amp; Discipline
             </h3>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Bars = Club Rate • Line = Avg
+              Bars = Club Rate • Dot = Yellows/90 Avg
             </span>
           </div>
           <div className="h-56 w-full">
-            {hasPressingMetrics ? (
+            {hasVolumeMetrics ? (
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={pressingChartData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
+                <ComposedChart data={volumeChartData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
                   <XAxis
                     dataKey="metric"
@@ -685,53 +687,64 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
                     stroke={gridColor}
                   />
                   <YAxis
+                    yAxisId="left"
                     tick={{ fill: axisTickColor, fontSize: 11 }}
                     stroke={gridColor}
+                  />
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    tick={{ fill: '#eab308', fontSize: 11 }}
+                    stroke={gridColor}
+                    domain={[0, 'auto']}
                   />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: '11px' }} />
                   <Bar
+                    yAxisId="left"
                     dataKey="home"
                     name={match.home.team.tla}
                     fill={homeColor}
                     radius={[4, 4, 0, 0]}
                   />
                   <Bar
+                    yAxisId="left"
                     dataKey="away"
                     name={match.away.team.tla}
                     fill={awayColor}
                     radius={[4, 4, 0, 0]}
                   />
                   <Line
+                    yAxisId="right"
                     type="monotone"
-                    dataKey="cardsPerMatch"
-                    name="Cards/90 Avg"
+                    dataKey="yellowsAvg"
+                    name="Yellows/90 Avg"
                     stroke="#eab308"
                     strokeWidth={2}
-                    dot={{ r: 3 }}
+                    dot={{ r: 4, fill: '#eab308' }}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
             ) : (
-              <TelemetryRebuildPlaceholder description="Per-90 pressing, crosses, and discipline rates are temporarily unavailable during the V2 rebuild." />
+              <TelemetryNullPlaceholder description="Per-90 shots, SOT, corners, and fouls rates will appear once CSV & FPL telemetry are populated." />
             )}
           </div>
         </div>
 
-        {/* Chart 4: Attacking Output & Rating Ceiling */}
+        {/* Chart 4: Scoring Output & Model Band */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-brand-stadium/40">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-              Attacking Output &amp; Rating Ceiling
+              Scoring Output &amp; Model Band
             </h3>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Goals, Floor/Ceil &amp; FM OVR
+              Goals, xG For &amp; Floor/Ceil
             </span>
           </div>
           <div className="h-56 w-full">
-            {hasRatingCeilingMetrics ? (
+            {hasOutputBandMetrics ? (
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={outputRatingData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
+                <ComposedChart data={outputBandData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
                   <XAxis
                     dataKey="metric"
@@ -758,17 +771,16 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
                   />
                   <Line
                     type="monotone"
-                    dataKey="ceilingRef"
+                    dataKey="bandRef"
                     name="Rating Midpoint"
                     stroke="#10b981"
                     strokeWidth={2}
                     dot={{ r: 3 }}
-                    connectNulls
                   />
                 </ComposedChart>
               </ResponsiveContainer>
             ) : (
-              <TelemetryRebuildPlaceholder description="Club floor and ceiling ratings are being recalibrated as part of the V2 data rebuild." />
+              <TelemetryNullPlaceholder description="Scoring output and model Floor/Ceiling band will appear once club profiles are populated." />
             )}
           </div>
         </div>

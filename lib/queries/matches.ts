@@ -1,7 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { FixtureRow, TeamRow, TeamTrajectoryRow } from '@/types/database';
 import { getSeasonPair } from '@/services/teamMetricsService';
-import { getPlayersList } from '@/lib/queries/players';
 import { resolveCanonicalTla } from '@/components/analytics/GenericTeamCrest';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -12,27 +11,57 @@ const supabasePublic = createClient(supabaseUrl, supabaseAnonKey, {
 });
 
 interface RawTacticalProfileV2Row {
+  team_id: number | null;
   team: string;
   season: string;
   matches_played: number | null;
-  possession_proxy: number | null;
-  atk_box_aerial: number | null;
-  atk_central_penetration: number | null;
-  atk_transition_speed: number | null;
-  atk_perimeter_chaos: number | null;
-  def_box_aerial_suppression: number | null;
-  def_central_space_denial: number | null;
-  def_rest_defense: number | null;
-  def_perimeter_suppression: number | null;
+  xg_matches_played: number | null;
+  csv_matches_played: number | null;
+  // 5 contract-verified 0–100 pillars
+  idx_attacking_threat: number | null;
+  idx_finishing_accuracy: number | null;
+  idx_territorial_pressure: number | null;
+  idx_defensive_solidity: number | null;
+  idx_discipline: number | null;
+  // Defensive clash counterparts
+  idx_shot_suppression: number | null;
+  idx_territory_resistance: number | null;
+  // Core model ratings
+  dc_attack: number | null;
+  dc_defense: number | null;
+  form_score: number | null;
   floor: number | null;
   ceiling: number | null;
   chaos_index: number | null;
+  // Verified per-90 raw rates
+  xg_p90: number | null;
+  xga_p90: number | null;
+  goals_p90: number | null;
+  goals_against_p90: number | null;
+  saves_p90: number | null;
+  shots_p90: number | null;
+  sot_p90: number | null;
+  corners_p90: number | null;
+  fouls_p90: number | null;
+  yellows_p90: number | null;
+  reds_p90: number | null;
+  opp_shots_p90: number | null;
+  opp_sot_p90: number | null;
+  opp_corners_p90: number | null;
+  // Archetype & provenance
+  archetype: string | null;
+  model_version: string | null;
+  data_as_of: string | null;
 }
 
 interface RawMatchPredictionV2Row {
   id: string;
   match_id: number;
   matchday: number;
+  season: string | null;
+  model_version: string | null;
+  home_team_id: number | null;
+  away_team_id: number | null;
   home_team: string;
   away_team: string;
   prob_home: number;
@@ -40,10 +69,39 @@ interface RawMatchPredictionV2Row {
   prob_away: number;
   tactical_delta: number;
   chaos_rating: number;
-  home_floor: number;
-  home_ceiling: number;
-  away_floor: number;
-  away_ceiling: number;
+  home_floor: number | null;
+  home_ceiling: number | null;
+  away_floor: number | null;
+  away_ceiling: number | null;
+  lambda_home: number | null;
+  lambda_away: number | null;
+  rho_param: number | null;
+  home_form: number | null;
+  away_form: number | null;
+  home_rest_days: number | null;
+  away_rest_days: number | null;
+  home_fatigued: boolean | null;
+  away_fatigued: boolean | null;
+  rest_scope: string | null;
+  home_avail_share: number | null;
+  away_avail_share: number | null;
+  clash_chance_delta: number | null;
+  clash_finish_delta: number | null;
+  clash_territory_delta: number | null;
+  clash_discipline_delta: number | null;
+  is_cold_start: boolean | null;
+  generated_at: string | null;
+}
+
+interface RawAvailabilitySnapshotRow {
+  team_id: number;
+  fpl_event: number;
+  squad_total_players: number;
+  available_players: number;
+  doubtful_players: number;
+  unavailable_players: number;
+  available_minutes_share: number;
+  synced_at: string;
 }
 
 export interface MatchTeamInfo {
@@ -57,30 +115,52 @@ export interface MatchTeamInfo {
 
 export interface MatchTacticalMetrics {
   matches_played: number | null;
-  possession: number | null;
-  goals_scored: number | null;
-  tackles_won: number | null;
-  interceptions: number | null;
-  crosses: number | null;
-  fouls: number | null;
-  yellow_cards: number | null;
-  tkl_int_p90: number | null;
-  crosses_p90: number | null;
-  fouls_p90: number | null;
-  score_control: number | null;
-  score_transition: number | null;
-  score_direct: number | null;
-  archetype: string | null;
-  chaos_index: number | null;
+  xg_matches_played: number | null;
+  csv_matches_played: number | null;
+  // 5 contract-verified 0–100 pillars
+  idx_attacking_threat: number | null;
+  idx_finishing_accuracy: number | null;
+  idx_territorial_pressure: number | null;
+  idx_defensive_solidity: number | null;
+  idx_discipline: number | null;
+  // Defensive clash counterparts
+  idx_shot_suppression: number | null;
+  idx_territory_resistance: number | null;
+  // Core model ratings
+  dc_attack: number | null;
+  dc_defense: number | null;
+  form_score: number | null;
   floor: number | null;
   ceiling: number | null;
+  chaos_index: number | null;
+  // Verified per-90 raw rates
+  xg_p90: number | null;
+  xga_p90: number | null;
+  goals_p90: number | null;
+  goals_against_p90: number | null;
+  saves_p90: number | null;
+  shots_p90: number | null;
+  sot_p90: number | null;
+  corners_p90: number | null;
+  fouls_p90: number | null;
+  yellows_p90: number | null;
+  reds_p90: number | null;
+  opp_shots_p90: number | null;
+  opp_sot_p90: number | null;
+  opp_corners_p90: number | null;
+  // Metadata
+  archetype: string | null;
+  model_version: string | null;
 }
 
-export interface MatchSquadFmSummary {
-  avgRating: number | null;
-  topRating: number | null;
-  topPlayerName: string | null;
-  playerCount: number;
+export interface MatchAvailabilitySummary {
+  fpl_event: number | null;
+  squad_total_players: number | null;
+  available_players: number | null;
+  doubtful_players: number | null;
+  unavailable_players: number | null;
+  available_minutes_share: number | null;
+  synced_at: string | null;
 }
 
 export interface MatchTrajectoryPoint {
@@ -117,15 +197,32 @@ export interface MatchTeamSnapshot {
     cumulative_goals_against: number;
     baseline_points: number | null;
   } | null;
-  squadFm: MatchSquadFmSummary;
+  availability: MatchAvailabilitySummary;
 }
 
 export interface MatchModelProbabilities {
+  model_version: string | null;
   prob_home: number;
   prob_draw: number;
   prob_away: number;
+  lambda_home: number | null;
+  lambda_away: number | null;
   tactical_delta: number;
   chaos_rating: number;
+  home_form: number | null;
+  away_form: number | null;
+  home_rest_days: number | null;
+  away_rest_days: number | null;
+  home_fatigued: boolean | null;
+  away_fatigued: boolean | null;
+  rest_scope: string | null;
+  home_avail_share: number | null;
+  away_avail_share: number | null;
+  clash_chance_delta: number | null;
+  clash_finish_delta: number | null;
+  clash_territory_delta: number | null;
+  clash_discipline_delta: number | null;
+  is_cold_start: boolean;
   favored: 'Home' | 'Draw' | 'Away';
 }
 
@@ -178,53 +275,67 @@ function deriveFavored(pHome: number, pDraw: number, pAway: number): 'Home' | 'D
   return 'Draw';
 }
 
+function toNumOrNull(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
 function buildTacticalMetrics(
   v2: RawTacticalProfileV2Row | undefined
 ): MatchTacticalMetrics | null {
   if (!v2) return null;
 
-  const v2Control =
-    v2.atk_central_penetration !== null && v2.def_central_space_denial !== null
-      ? Number(((v2.atk_central_penetration + v2.def_central_space_denial) / 2).toFixed(1))
-      : null;
-  const v2Transition =
-    v2.atk_transition_speed !== null && v2.def_rest_defense !== null
-      ? Number(((v2.atk_transition_speed + v2.def_rest_defense) / 2).toFixed(1))
-      : null;
-  const v2Direct =
-    v2.atk_box_aerial !== null && v2.def_box_aerial_suppression !== null
-      ? Number(((v2.atk_box_aerial + v2.def_box_aerial_suppression) / 2).toFixed(1))
-      : null;
-
   return {
-    matches_played: v2.matches_played ?? null,
-    possession:
-      v2.possession_proxy !== null && v2.possession_proxy !== undefined
-        ? Number((v2.possession_proxy * 100).toFixed(1))
-        : null,
-    goals_scored: null,
-    tackles_won: null,
-    interceptions: null,
-    crosses: null,
-    fouls: null,
-    yellow_cards: null,
-    tkl_int_p90: null,
-    crosses_p90: null,
-    fouls_p90: null,
-    score_control: v2Control,
-    score_transition: v2Transition,
-    score_direct: v2Direct,
-    archetype: null,
-    chaos_index: v2.chaos_index ?? null,
-    floor: v2.floor ?? null,
-    ceiling: v2.ceiling ?? null,
+    matches_played: toNumOrNull(v2.matches_played),
+    xg_matches_played: toNumOrNull(v2.xg_matches_played),
+    csv_matches_played: toNumOrNull(v2.csv_matches_played),
+    idx_attacking_threat: toNumOrNull(v2.idx_attacking_threat),
+    idx_finishing_accuracy: toNumOrNull(v2.idx_finishing_accuracy),
+    idx_territorial_pressure: toNumOrNull(v2.idx_territorial_pressure),
+    idx_defensive_solidity: toNumOrNull(v2.idx_defensive_solidity),
+    idx_discipline: toNumOrNull(v2.idx_discipline),
+    idx_shot_suppression: toNumOrNull(v2.idx_shot_suppression),
+    idx_territory_resistance: toNumOrNull(v2.idx_territory_resistance),
+    dc_attack: toNumOrNull(v2.dc_attack),
+    dc_defense: toNumOrNull(v2.dc_defense),
+    form_score: toNumOrNull(v2.form_score),
+    floor: toNumOrNull(v2.floor),
+    ceiling: toNumOrNull(v2.ceiling),
+    chaos_index: toNumOrNull(v2.chaos_index),
+    xg_p90: toNumOrNull(v2.xg_p90),
+    xga_p90: toNumOrNull(v2.xga_p90),
+    goals_p90: toNumOrNull(v2.goals_p90),
+    goals_against_p90: toNumOrNull(v2.goals_against_p90),
+    saves_p90: toNumOrNull(v2.saves_p90),
+    shots_p90: toNumOrNull(v2.shots_p90),
+    sot_p90: toNumOrNull(v2.sot_p90),
+    corners_p90: toNumOrNull(v2.corners_p90),
+    fouls_p90: toNumOrNull(v2.fouls_p90),
+    yellows_p90: toNumOrNull(v2.yellows_p90),
+    reds_p90: toNumOrNull(v2.reds_p90),
+    opp_shots_p90: toNumOrNull(v2.opp_shots_p90),
+    opp_sot_p90: toNumOrNull(v2.opp_sot_p90),
+    opp_corners_p90: toNumOrNull(v2.opp_corners_p90),
+    archetype: v2.archetype ?? null,
+    model_version: v2.model_version ?? null,
   };
 }
+
+const EMPTY_AVAILABILITY: MatchAvailabilitySummary = {
+  fpl_event: null,
+  squad_total_players: null,
+  available_players: null,
+  doubtful_players: null,
+  unavailable_players: null,
+  available_minutes_share: null,
+  synced_at: null,
+};
 
 export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> {
   const { currentSeason } = await getSeasonPair(supabasePublic);
 
-  const [fixturesRes, teamsRes, trajectoriesRes, profilesV2Res, predsV2Res, playersData] =
+  const [fixturesRes, teamsRes, trajectoriesRes, profilesV2Res, predsV2Res, availRes] =
     await Promise.all([
       supabasePublic
         .from('fixtures')
@@ -238,9 +349,27 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         .select('*')
         .eq('season', currentSeason)
         .order('games_played', { ascending: true }),
-      supabasePublic.from('team_tactical_profiles_v2').select('*'),
-      supabasePublic.from('match_predictions_v2').select('*').limit(1000),
-      getPlayersList({ limit: 1000 }),
+      supabasePublic
+        .from('team_tactical_profiles_v2')
+        .select(
+          'team_id, team, season, matches_played, xg_matches_played, csv_matches_played, idx_attacking_threat, idx_finishing_accuracy, idx_territorial_pressure, idx_defensive_solidity, idx_discipline, idx_shot_suppression, idx_territory_resistance, dc_attack, dc_defense, form_score, floor, ceiling, chaos_index, xg_p90, xga_p90, goals_p90, goals_against_p90, saves_p90, shots_p90, sot_p90, corners_p90, fouls_p90, yellows_p90, reds_p90, opp_shots_p90, opp_sot_p90, opp_corners_p90, archetype, model_version, data_as_of'
+        )
+        .eq('season', currentSeason),
+      supabasePublic
+        .from('match_predictions_v2')
+        .select(
+          'id, match_id, matchday, season, model_version, home_team_id, away_team_id, home_team, away_team, prob_home, prob_draw, prob_away, tactical_delta, chaos_rating, home_floor, home_ceiling, away_floor, away_ceiling, lambda_home, lambda_away, rho_param, home_form, away_form, home_rest_days, away_rest_days, home_fatigued, away_fatigued, rest_scope, home_avail_share, away_avail_share, clash_chance_delta, clash_finish_delta, clash_territory_delta, clash_discipline_delta, is_cold_start, generated_at'
+        )
+        .eq('season', currentSeason)
+        .limit(1000),
+      supabasePublic
+        .from('team_availability_snapshots')
+        .select(
+          'team_id, fpl_event, squad_total_players, available_players, doubtful_players, unavailable_players, available_minutes_share, synced_at'
+        )
+        .eq('season', currentSeason)
+        .order('synced_at', { ascending: false })
+        .limit(100),
     ]);
 
   const fixtures = (fixturesRes.data || []) as FixtureRow[];
@@ -248,6 +377,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
   const trajectories = (trajectoriesRes.data || []) as TeamTrajectoryRow[];
   const profilesV2 = (profilesV2Res.data || []) as RawTacticalProfileV2Row[];
   const predsV2 = (predsV2Res.data || []) as RawMatchPredictionV2Row[];
+  const availRows = (availRes.data || []) as RawAvailabilitySnapshotRow[];
 
   const teamById = new Map<number, MatchTeamInfo>();
   teams.forEach((t) => {
@@ -269,9 +399,13 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     trajByTeamId.set(row.team_id, list);
   });
 
-  // Index V2 tactical profiles by canonical TLA
+  // Index V2 tactical profiles strictly by team_id first, then fallback TLA
+  const v2ProfileByTeamId = new Map<number, RawTacticalProfileV2Row>();
   const v2ProfileByTla = new Map<string, RawTacticalProfileV2Row>();
   profilesV2.forEach((p) => {
+    if (p.team_id !== null && p.team_id !== undefined) {
+      v2ProfileByTeamId.set(Number(p.team_id), p);
+    }
     v2ProfileByTla.set(getTeamJoinKey({ name: p.team }), p);
   });
 
@@ -286,23 +420,19 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     predByComposite.set(key, p);
   });
 
-  // Aggregate squad FM ratings by team_id
-  const fmByTeamId = new Map<number, MatchSquadFmSummary>();
-  const playersByTeam = new Map<number, { name: string; ovr: number }[]>();
-  playersData.players.forEach((pl) => {
-    if (!pl.team_id) return;
-    const arr = playersByTeam.get(pl.team_id) || [];
-    arr.push({ name: pl.web_name, ovr: pl.overall_rating });
-    playersByTeam.set(pl.team_id, arr);
-  });
-  playersByTeam.forEach((arr, teamId) => {
-    const sorted = [...arr].sort((a, b) => b.ovr - a.ovr);
-    const sum = sorted.reduce((acc, p) => acc + p.ovr, 0);
-    fmByTeamId.set(teamId, {
-      avgRating: sorted.length > 0 ? Number((sum / sorted.length).toFixed(1)) : null,
-      topRating: sorted[0]?.ovr ?? null,
-      topPlayerName: sorted[0]?.name ?? null,
-      playerCount: sorted.length,
+  // Index latest squad availability snapshot by team_id
+  const availByTeamId = new Map<number, MatchAvailabilitySummary>();
+  availRows.forEach((row) => {
+    const tid = Number(row.team_id);
+    if (availByTeamId.has(tid)) return;
+    availByTeamId.set(tid, {
+      fpl_event: toNumOrNull(row.fpl_event),
+      squad_total_players: toNumOrNull(row.squad_total_players),
+      available_players: toNumOrNull(row.available_players),
+      doubtful_players: toNumOrNull(row.doubtful_players),
+      unavailable_players: toNumOrNull(row.unavailable_players),
+      available_minutes_share: toNumOrNull(row.available_minutes_share),
+      synced_at: row.synced_at ?? null,
     });
   });
 
@@ -322,8 +452,12 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     const homeKey = getTeamJoinKey(homeTeam);
     const awayKey = getTeamJoinKey(awayTeam);
 
-    const homeTac = buildTacticalMetrics(v2ProfileByTla.get(homeKey));
-    const awayTac = buildTacticalMetrics(v2ProfileByTla.get(awayKey));
+    const homeTac = buildTacticalMetrics(
+      v2ProfileByTeamId.get(f.home_team_id) || v2ProfileByTla.get(homeKey)
+    );
+    const awayTac = buildTacticalMetrics(
+      v2ProfileByTeamId.get(f.away_team_id) || v2ProfileByTla.get(awayKey)
+    );
 
     const homeTrajRows = trajByTeamId.get(f.home_team_id) || [];
     const awayTrajRows = trajByTeamId.get(f.away_team_id) || [];
@@ -340,7 +474,6 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     const homeLatest = homeTrajRows.slice(-1)[0] || null;
     const awayLatest = awayTrajRows.slice(-1)[0] || null;
 
-    // Build trajectory chart series up to max(matchday, available completed games)
     const maxSeriesGw = Math.max(
       f.matchday,
       homeLatest?.games_played || 0,
@@ -374,21 +507,35 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
 
     const predictionV2: MatchModelProbabilities | null = predRow
       ? {
-          prob_home: predRow.prob_home,
-          prob_draw: predRow.prob_draw,
-          prob_away: predRow.prob_away,
-          tactical_delta: predRow.tactical_delta,
-          chaos_rating: predRow.chaos_rating,
-          favored: deriveFavored(predRow.prob_home, predRow.prob_draw, predRow.prob_away),
+          model_version: predRow.model_version ?? null,
+          prob_home: Number(predRow.prob_home),
+          prob_draw: Number(predRow.prob_draw),
+          prob_away: Number(predRow.prob_away),
+          lambda_home: toNumOrNull(predRow.lambda_home),
+          lambda_away: toNumOrNull(predRow.lambda_away),
+          tactical_delta: Number(predRow.tactical_delta),
+          chaos_rating: Number(predRow.chaos_rating),
+          home_form: toNumOrNull(predRow.home_form),
+          away_form: toNumOrNull(predRow.away_form),
+          home_rest_days: toNumOrNull(predRow.home_rest_days),
+          away_rest_days: toNumOrNull(predRow.away_rest_days),
+          home_fatigued: predRow.home_fatigued ?? null,
+          away_fatigued: predRow.away_fatigued ?? null,
+          rest_scope: predRow.rest_scope ?? null,
+          home_avail_share: toNumOrNull(predRow.home_avail_share),
+          away_avail_share: toNumOrNull(predRow.away_avail_share),
+          clash_chance_delta: toNumOrNull(predRow.clash_chance_delta),
+          clash_finish_delta: toNumOrNull(predRow.clash_finish_delta),
+          clash_territory_delta: toNumOrNull(predRow.clash_territory_delta),
+          clash_discipline_delta: toNumOrNull(predRow.clash_discipline_delta),
+          is_cold_start: Boolean(predRow.is_cold_start),
+          favored: deriveFavored(
+            Number(predRow.prob_home),
+            Number(predRow.prob_draw),
+            Number(predRow.prob_away)
+          ),
         }
       : null;
-
-    const emptyFm: MatchSquadFmSummary = {
-      avgRating: null,
-      topRating: null,
-      topPlayerName: null,
-      playerCount: 0,
-    };
 
     return {
       id: f.id,
@@ -429,7 +576,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
               baseline_points: homeLatest.baseline_points,
             }
           : null,
-        squadFm: fmByTeamId.get(f.home_team_id) || emptyFm,
+        availability: availByTeamId.get(f.home_team_id) || EMPTY_AVAILABILITY,
       },
       away: {
         team: awayTeam,
@@ -457,7 +604,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
               baseline_points: awayLatest.baseline_points,
             }
           : null,
-        squadFm: fmByTeamId.get(f.away_team_id) || emptyFm,
+        availability: availByTeamId.get(f.away_team_id) || EMPTY_AVAILABILITY,
       },
       predictionV2,
       trajectorySeries,
@@ -471,7 +618,6 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
       ? Array.from(matchdaySet).sort((a, b) => a - b)
       : Array.from({ length: 38 }, (_, i) => i + 1);
 
-  // Default to the latest active/completed matchday, or earliest scheduled if none active
   const liveOrFinished = matchTelemetry.filter(
     (m) => m.status === 'LIVE' || m.status === 'IN_PLAY' || m.status === 'PAUSED' || m.status === 'FINISHED'
   );
@@ -500,7 +646,6 @@ export async function getFeaturedMatchesData(): Promise<FeaturedMatchesPayload> 
   let pool: MatchTelemetryData[] = [];
 
   if (activeMatches.length > 0) {
-    // Pick the latest matchweek that has at least 2 completed/live matches (or the latest matchday with any active match)
     const countsByGw = new Map<number, MatchTelemetryData[]>();
     activeMatches.forEach((m) => {
       const list = countsByGw.get(m.matchday) || [];
@@ -561,7 +706,7 @@ export async function getFeaturedMatchesData(): Promise<FeaturedMatchesPayload> 
     chosen.set(swingPick.id, { ...swingPick, spotlightTag: 'Biggest Pace Swing' });
   }
 
-  // 3. Tightest tactical clash (smallest |tactical_delta| when V2 exists, else highest combined FM rating)
+  // 3. Tightest tactical clash (smallest |tactical_delta| when V2 exists, else highest combined attacking threat)
   const byTightClash = [...pool].sort((a, b) => {
     const hasA = a.predictionV2 !== null;
     const hasB = b.predictionV2 !== null;
@@ -571,9 +716,11 @@ export async function getFeaturedMatchesData(): Promise<FeaturedMatchesPayload> 
       );
     }
     if (hasA !== hasB) return hasA ? -1 : 1;
-    const fmA = (a.home.squadFm.avgRating ?? 0) + (a.away.squadFm.avgRating ?? 0);
-    const fmB = (b.home.squadFm.avgRating ?? 0) + (b.away.squadFm.avgRating ?? 0);
-    return fmB - fmA;
+    const threatA =
+      (a.home.tactical?.idx_attacking_threat ?? 0) + (a.away.tactical?.idx_attacking_threat ?? 0);
+    const threatB =
+      (b.home.tactical?.idx_attacking_threat ?? 0) + (b.away.tactical?.idx_attacking_threat ?? 0);
+    return threatB - threatA;
   });
   const clashPick = byTightClash.find((m) => !chosen.has(m.id)) || byTightClash[0];
   if (clashPick && !chosen.has(clashPick.id)) {

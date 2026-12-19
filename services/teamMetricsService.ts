@@ -19,36 +19,40 @@ export interface TeamMetricPoint {
   match_xg: number | null;
   match_axg: number | null;
   match_points: number | null;
+  match_shots_total: number | null;
   match_shots_on_target: number | null;
-  match_shots_off_target: number | null;
   match_corners: number | null;
-  // Current Progress (Cumulative)
+  match_fouls: number | null;
+  // Current Progress (Cumulative) — NULL whenever the match value is honestly lagging
   cum_xg: number | null;
   cum_axg: number | null;
   cum_goals: number | null;
   cum_conceded: number | null;
   cum_points: number | null;
+  cum_shots_total: number | null;
   cum_shots_on_target: number | null;
-  cum_shots_off_target: number | null;
   cum_corners: number | null;
+  cum_fouls: number | null;
   // Last Year's Pace / Same Stage Baseline (Cumulative)
   cum_xg_baseline: number | null;
   cum_axg_baseline: number | null;
   cum_goals_baseline: number | null;
   cum_conceded_baseline: number | null;
   cum_points_baseline: number | null;
+  cum_shots_total_baseline: number | null;
   cum_shots_on_target_baseline: number | null;
-  cum_shots_off_target_baseline: number | null;
   cum_corners_baseline: number | null;
+  cum_fouls_baseline: number | null;
   // Same Opponents / Equivalent Opponents Baseline (Cumulative)
   cum_xg_same_opp: number | null;
   cum_axg_same_opp: number | null;
   cum_goals_same_opp: number | null;
   cum_conceded_same_opp: number | null;
   cum_points_same_opp: number | null;
+  cum_shots_total_same_opp: number | null;
   cum_shots_on_target_same_opp: number | null;
-  cum_shots_off_target_same_opp: number | null;
   cum_corners_same_opp: number | null;
+  cum_fouls_same_opp: number | null;
 }
 
 export type TeamMetricKey =
@@ -57,9 +61,10 @@ export type TeamMetricKey =
   | 'cum_goals'
   | 'cum_conceded'
   | 'cum_points'
+  | 'cum_shots_total'
   | 'cum_shots_on_target'
-  | 'cum_shots_off_target'
-  | 'cum_corners';
+  | 'cum_corners'
+  | 'cum_fouls';
 
 export type TeamMatchMetricKey =
   | 'match_xg'
@@ -67,9 +72,10 @@ export type TeamMatchMetricKey =
   | 'match_goals'
   | 'match_conceded'
   | 'match_points'
+  | 'match_shots_total'
   | 'match_shots_on_target'
-  | 'match_shots_off_target'
-  | 'match_corners';
+  | 'match_corners'
+  | 'match_fouls';
 
 export interface MetricChipConfig {
   key: TeamMetricKey;
@@ -83,16 +89,17 @@ export interface MetricChipConfig {
 
 export const TEAM_METRIC_CHIPS: MetricChipConfig[] = [
   { key: 'cum_xg', matchKey: 'match_xg', label: 'Cum. xG', shortLabel: 'xG', color: '#10b981', unit: 'xG', isFloat: true },
-  { key: 'cum_axg', matchKey: 'match_axg', label: 'Cum. aXG', shortLabel: 'aXG', color: '#f43f5e', unit: 'aXG', isFloat: true },
+  { key: 'cum_axg', matchKey: 'match_axg', label: 'Cum. xGA', shortLabel: 'xGA', color: '#f43f5e', unit: 'xGA', isFloat: true },
   { key: 'cum_goals', matchKey: 'match_goals', label: 'Goals Scored', shortLabel: 'GF', color: '#0ea5e9', unit: 'goals' },
   { key: 'cum_conceded', matchKey: 'match_conceded', label: 'Goals Conceded', shortLabel: 'GA', color: '#f59e0b', unit: 'goals' },
   { key: 'cum_points', matchKey: 'match_points', label: 'Points', shortLabel: 'PTS', color: '#8b5cf6', unit: 'pts' },
-  { key: 'cum_shots_on_target', matchKey: 'match_shots_on_target', label: 'Shots on Target', shortLabel: 'SoT', color: '#06b6d4', unit: 'shots' },
-  { key: 'cum_shots_off_target', matchKey: 'match_shots_off_target', label: 'Shots Off Target', shortLabel: 'Off Target', color: '#64748b', unit: 'shots' },
+  { key: 'cum_shots_total', matchKey: 'match_shots_total', label: 'Total Shots', shortLabel: 'Shots', color: '#64748b', unit: 'shots' },
+  { key: 'cum_shots_on_target', matchKey: 'match_shots_on_target', label: 'Shots on Target', shortLabel: 'SOT', color: '#06b6d4', unit: 'shots' },
   { key: 'cum_corners', matchKey: 'match_corners', label: 'Corners', shortLabel: 'Corners', color: '#eab308', unit: 'corners' },
+  { key: 'cum_fouls', matchKey: 'match_fouls', label: 'Fouls', shortLabel: 'Fouls', color: '#a855f7', unit: 'fouls' },
 ];
 
-export const DEFAULT_ACTIVE_METRICS: TeamMetricKey[] = ['cum_xg', 'cum_goals', 'cum_points'];
+export const DEFAULT_ACTIVE_METRICS: TeamMetricKey[] = ['cum_xg', 'cum_axg', 'cum_goals', 'cum_points'];
 
 export function deriveSeasonPairFromDate(now: Date = new Date()): SeasonPair {
   const year = now.getFullYear();
@@ -187,6 +194,12 @@ export function getCanonicalTeamName(rawName: string): string {
   return clean.replace(/ (FC|AFC)$/, '').trim();
 }
 
+function toNullableNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
 interface ParsedMatchMetrics {
   fixture_id: number;
   match_date: string;
@@ -194,13 +207,82 @@ interface ParsedMatchMetrics {
   is_home: boolean;
   goals: number;
   conceded: number;
+  xg: number | null;
+  axg: number | null;
+  points: number;
+  shots_total: number | null;
+  shots_on_target: number | null;
+  corners: number | null;
+  fouls: number | null;
+  score_display: string;
+}
+
+interface CumulativeAccumulator {
   xg: number;
   axg: number;
+  goals: number;
+  conceded: number;
   points: number;
+  shots_total: number;
   shots_on_target: number;
-  shots_off_target: number;
   corners: number;
-  score_display: string;
+  fouls: number;
+  hasXg: boolean;
+  hasAxg: boolean;
+  hasShotsTotal: boolean;
+  hasShotsOnTarget: boolean;
+  hasCorners: boolean;
+  hasFouls: boolean;
+}
+
+function createAccumulator(): CumulativeAccumulator {
+  return {
+    xg: 0,
+    axg: 0,
+    goals: 0,
+    conceded: 0,
+    points: 0,
+    shots_total: 0,
+    shots_on_target: 0,
+    corners: 0,
+    fouls: 0,
+    hasXg: false,
+    hasAxg: false,
+    hasShotsTotal: false,
+    hasShotsOnTarget: false,
+    hasCorners: false,
+    hasFouls: false,
+  };
+}
+
+function addMatchToAccumulator(acc: CumulativeAccumulator, m: ParsedMatchMetrics): void {
+  acc.goals += m.goals;
+  acc.conceded += m.conceded;
+  acc.points += m.points;
+  if (m.xg !== null) {
+    acc.xg = +(acc.xg + m.xg).toFixed(2);
+    acc.hasXg = true;
+  }
+  if (m.axg !== null) {
+    acc.axg = +(acc.axg + m.axg).toFixed(2);
+    acc.hasAxg = true;
+  }
+  if (m.shots_total !== null) {
+    acc.shots_total += m.shots_total;
+    acc.hasShotsTotal = true;
+  }
+  if (m.shots_on_target !== null) {
+    acc.shots_on_target += m.shots_on_target;
+    acc.hasShotsOnTarget = true;
+  }
+  if (m.corners !== null) {
+    acc.corners += m.corners;
+    acc.hasCorners = true;
+  }
+  if (m.fouls !== null) {
+    acc.fouls += m.fouls;
+    acc.hasFouls = true;
+  }
 }
 
 export async function fetchTeamMetrics(
@@ -224,9 +306,9 @@ export async function fetchTeamMetrics(
 
   const idToCanonicalName = new Map<number, string>();
   let selectedTeamId: number | null = null;
-  (teamCatalog || []).forEach((t: any) => {
+  (teamCatalog || []).forEach((t: { id: number; name: string }) => {
     const cName = getCanonicalTeamName(t.name);
-    idToCanonicalName.set(t.id, cName);
+    idToCanonicalName.set(Number(t.id), cName);
     if (cName === canonicalName) {
       selectedTeamId = Number(t.id);
     }
@@ -234,7 +316,7 @@ export async function fetchTeamMetrics(
 
   // promoted canonical team name -> relegated canonical team name
   const promotedToRelegatedMap = new Map<string, string>();
-  (replacementRows || []).forEach((r: any) => {
+  (replacementRows || []).forEach((r: { promoted_team_id: number; relegated_team_id: number }) => {
     const promotedName = idToCanonicalName.get(r.promoted_team_id);
     const relegatedName = idToCanonicalName.get(r.relegated_team_id);
     if (promotedName && relegatedName) {
@@ -244,15 +326,25 @@ export async function fetchTeamMetrics(
 
   const isSelectedClubPromoted = promotedToRelegatedMap.has(canonicalName);
 
-  // 3. Fetch team's match_raw_stats AND confirmed FINISHED fixtures (so missing deep telemetry never drops a finished matchday)
+  // 3. Fetch team's match_raw_stats (strictly Spec 010 free-contract columns) + confirmed FINISHED fixtures
+  const rawStatsSelect =
+    'fixture_id, season, match_date, team_id, opponent_team_id, team_name, opponent_name, is_home, goals, expected_goals, expected_goals_conceded, shots_total, shots_on_target, corners, fouls, xg_source, stats_source';
+
+  const rawStatsQuery =
+    selectedTeamId !== null
+      ? supabase
+          .from('match_raw_stats')
+          .select(rawStatsSelect)
+          .eq('team_id', selectedTeamId)
+          .order('match_date', { ascending: true })
+      : supabase
+          .from('match_raw_stats')
+          .select(rawStatsSelect)
+          .eq('team_name', canonicalName)
+          .order('match_date', { ascending: true });
+
   const [rawStatsRes, confirmedFixturesRes] = await Promise.all([
-    supabase
-      .from('match_raw_stats')
-      .select(
-        'fixture_id, season, match_date, team_name, opponent_name, is_home, goals, expected_goals, possession_pct, shots_total, shots_on_target, shots_off_target, shots_blocked, corners'
-      )
-      .eq('team_name', canonicalName)
-      .order('match_date', { ascending: true }),
+    rawStatsQuery,
     selectedTeamId !== null
       ? supabase
           .from('fixtures')
@@ -267,31 +359,39 @@ export async function fetchTeamMetrics(
   const teamRows = rawStatsRes.data || [];
   const confirmedFixtures = confirmedFixturesRes.data || [];
 
-  // When match_raw_stats is empty for this club (e.g., during V2 data rebuild),
-  // return [] rather than fabricating zeroed-out xG/shots/corners from fixtures.
+  // Return [] cleanly when match_raw_stats has no rows for this club
   if (teamRows.length === 0) {
     return [];
   }
 
-  // 4. Fetch opponent match_raw_stats for these fixtures to extract conceded goals and aXG
+  // 4. Fetch opponent match_raw_stats to extract conceded goals (and fallback opponent xG if xGA is NULL)
   const fixtureIds = Array.from(
     new Set([
-      ...teamRows.map((r: any) => Number(r.fixture_id)),
-      ...confirmedFixtures.map((f: any) => Number(f.id)),
+      ...teamRows.map((r: { fixture_id: number }) => Number(r.fixture_id)),
+      ...confirmedFixtures.map((f: { id: number }) => Number(f.id)),
     ])
   );
-  const { data: oppRows } =
-    fixtureIds.length > 0
-      ? await supabase
-          .from('match_raw_stats')
-          .select('fixture_id, team_name, goals, expected_goals')
-          .in('fixture_id', fixtureIds)
-          .neq('team_name', canonicalName)
-      : { data: [] };
 
-  const oppMap = new Map<number, any>();
+  const oppQuery =
+    fixtureIds.length > 0
+      ? selectedTeamId !== null
+        ? supabase
+            .from('match_raw_stats')
+            .select('fixture_id, team_id, team_name, goals, expected_goals')
+            .in('fixture_id', fixtureIds)
+            .neq('team_id', selectedTeamId)
+        : supabase
+            .from('match_raw_stats')
+            .select('fixture_id, team_id, team_name, goals, expected_goals')
+            .in('fixture_id', fixtureIds)
+            .neq('team_name', canonicalName)
+      : Promise.resolve({ data: [] });
+
+  const { data: oppRows } = await oppQuery;
+
+  const oppMap = new Map<number, { team_name?: string; goals?: number | null; expected_goals?: number | null }>();
   if (oppRows) {
-    oppRows.forEach((o: any) => {
+    oppRows.forEach((o: { fixture_id: number; team_name?: string; goals?: number | null; expected_goals?: number | null }) => {
       oppMap.set(Number(o.fixture_id), o);
     });
   }
@@ -306,16 +406,19 @@ export async function fetchTeamMetrics(
     return `${startYr}/${startYr + 1}`;
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const parseRow = (r: any): ParsedMatchMetrics => {
     const opp = oppMap.get(Number(r.fixture_id));
     const mGoals = Number(r.goals) || 0;
     const mConceded = Number(opp?.goals) || 0;
-    const mXg = Number(r.expected_goals) || 0;
-    const mAxg = Number(opp?.expected_goals) || 0;
+    const mXg = toNullableNumber(r.expected_goals);
+    // Prefer exact 90-min FPL expected_goals_conceded; fallback to opponent expected_goals if null
+    const mAxg = toNullableNumber(r.expected_goals_conceded) ?? toNullableNumber(opp?.expected_goals);
     const mPts = mGoals > mConceded ? 3 : mGoals === mConceded ? 1 : 0;
-    const mSot = Number(r.shots_on_target) || 0;
-    const mSoff = Number(r.shots_off_target) || 0;
-    const mCorners = Number(r.corners) || 0;
+    const mShotsTotal = toNullableNumber(r.shots_total);
+    const mSot = toNullableNumber(r.shots_on_target);
+    const mCorners = toNullableNumber(r.corners);
+    const mFouls = toNullableNumber(r.fouls);
 
     const oppName = getCanonicalTeamName(r.opponent_name || opp?.team_name || 'Opponent');
     const isHome = Boolean(r.is_home);
@@ -332,9 +435,10 @@ export async function fetchTeamMetrics(
       xg: mXg,
       axg: mAxg,
       points: mPts,
+      shots_total: mShotsTotal,
       shots_on_target: mSot,
-      shots_off_target: mSoff,
       corners: mCorners,
+      fouls: mFouls,
       score_display: scoreDisplay,
     };
   };
@@ -342,6 +446,7 @@ export async function fetchTeamMetrics(
   const currentMap = new Map<number, ParsedMatchMetrics>();
   const previousMap = new Map<number, ParsedMatchMetrics>();
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   teamRows.forEach((r: any) => {
     const rowSeason = r.season || inferSeason(r.match_date);
     if (rowSeason === currentSeason) {
@@ -351,7 +456,8 @@ export async function fetchTeamMetrics(
     }
   });
 
-  // Backfill any confirmed FINISHED fixtures whose deep match_raw_stats telemetry hasn't arrived yet
+  // Backfill confirmed FINISHED fixtures missing raw telemetry — keep telemetry fields strictly NULL (never 0!)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   confirmedFixtures.forEach((f: any) => {
     const fid = Number(f.id);
     if (f.home_score === null || f.away_score === null || selectedTeamId === null) return;
@@ -378,12 +484,13 @@ export async function fetchTeamMetrics(
       is_home: isHome,
       goals: mGoals,
       conceded: mConceded,
-      xg: 0,
-      axg: 0,
+      xg: null,
+      axg: null,
       points: mPts,
-      shots_on_target: 0,
-      shots_off_target: 0,
-      corners: 0,
+      shots_total: null,
+      shots_on_target: null,
+      corners: null,
+      fouls: null,
       score_display: `${mGoals}-${mConceded} vs ${oppName} (${venue})`,
     });
   });
@@ -395,36 +502,13 @@ export async function fetchTeamMetrics(
     String(a.match_date || '').localeCompare(String(b.match_date || ''))
   );
 
-  // 5. Build running cumulative series across up to 38 gameweeks
+  // 5. Build running cumulative series across up to 38 gameweeks with honest NULL propagation
   const totalSlots = Math.max(currentMatches.length, previousMatches.length);
   if (totalSlots === 0) return [];
 
-  let curXg = 0;
-  let curAxg = 0;
-  let curGoals = 0;
-  let curConceded = 0;
-  let curPoints = 0;
-  let curSot = 0;
-  let curSoff = 0;
-  let curCorners = 0;
-
-  let baseXg = 0;
-  let baseAxg = 0;
-  let baseGoals = 0;
-  let baseConceded = 0;
-  let basePoints = 0;
-  let baseSot = 0;
-  let baseSoff = 0;
-  let baseCorners = 0;
-
-  let eqXg = 0;
-  let eqAxg = 0;
-  let eqGoals = 0;
-  let eqConceded = 0;
-  let eqPoints = 0;
-  let eqSot = 0;
-  let eqSoff = 0;
-  let eqCorners = 0;
+  const curAcc = createAccumulator();
+  const baseAcc = createAccumulator();
+  const eqAcc = createAccumulator();
 
   const hasPreviousSeason = !isSelectedClubPromoted && previousMatches.length > 0;
   const usedPrevFixtureIds = new Set<number>();
@@ -435,37 +519,19 @@ export async function fetchTeamMetrics(
     const cur = currentMatches[i];
     const prev = hasPreviousSeason ? previousMatches[i] : undefined;
 
-    // A. Current Progress (only defined for completed matches in currentSeason)
     if (cur) {
-      curXg = +(curXg + cur.xg).toFixed(2);
-      curAxg = +(curAxg + cur.axg).toFixed(2);
-      curGoals += cur.goals;
-      curConceded += cur.conceded;
-      curPoints += cur.points;
-      curSot += cur.shots_on_target;
-      curSoff += cur.shots_off_target;
-      curCorners += cur.corners;
+      addMatchToAccumulator(curAcc, cur);
     }
 
-    // B. Last Year's Pace (Same Stage Gameweek in previousSeason)
     if (prev) {
-      baseXg = +(baseXg + prev.xg).toFixed(2);
-      baseAxg = +(baseAxg + prev.axg).toFixed(2);
-      baseGoals += prev.goals;
-      baseConceded += prev.conceded;
-      basePoints += prev.points;
-      baseSot += prev.shots_on_target;
-      baseSoff += prev.shots_off_target;
-      baseCorners += prev.corners;
+      addMatchToAccumulator(baseAcc, prev);
     }
 
-    // C. Same Opponents (Equivalent Opponents in previousSeason up to completed matchday N)
     let matchedEq: ParsedMatchMetrics | undefined;
     if (cur && hasPreviousSeason) {
       const targetOpponent =
         promotedToRelegatedMap.get(cur.opponent_canonical) || cur.opponent_canonical;
 
-      // Prefer exact venue (is_home) match not yet used, then exact venue match, then any H2H match
       matchedEq =
         previousMatches.find(
           (m) =>
@@ -480,21 +546,15 @@ export async function fetchTeamMetrics(
 
       if (matchedEq) {
         usedPrevFixtureIds.add(matchedEq.fixture_id);
-        eqXg = +(eqXg + matchedEq.xg).toFixed(2);
-        eqAxg = +(eqAxg + matchedEq.axg).toFixed(2);
-        eqGoals += matchedEq.goals;
-        eqConceded += matchedEq.conceded;
-        eqPoints += matchedEq.points;
-        eqSot += matchedEq.shots_on_target;
-        eqSoff += matchedEq.shots_off_target;
-        eqCorners += matchedEq.corners;
+        addMatchToAccumulator(eqAcc, matchedEq);
       }
     }
 
     const hasCur = Boolean(cur);
     const hasBase = Boolean(prev);
-    const hasEq = Boolean(cur && hasPreviousSeason);
+    const hasEq = Boolean(cur && hasPreviousSeason && matchedEq);
 
+    // Emit NULL whenever a match's underlying source metric is NULL (honest lag — never plot 0)
     points.push({
       gameweek: i + 1,
       is_completed: hasCur,
@@ -509,36 +569,49 @@ export async function fetchTeamMetrics(
       match_xg: cur ? cur.xg : null,
       match_axg: cur ? cur.axg : null,
       match_points: cur ? cur.points : null,
+      match_shots_total: cur ? cur.shots_total : null,
       match_shots_on_target: cur ? cur.shots_on_target : null,
-      match_shots_off_target: cur ? cur.shots_off_target : null,
       match_corners: cur ? cur.corners : null,
+      match_fouls: cur ? cur.fouls : null,
       // Current Progress
-      cum_xg: hasCur ? curXg : null,
-      cum_axg: hasCur ? curAxg : null,
-      cum_goals: hasCur ? curGoals : null,
-      cum_conceded: hasCur ? curConceded : null,
-      cum_points: hasCur ? curPoints : null,
-      cum_shots_on_target: hasCur ? curSot : null,
-      cum_shots_off_target: hasCur ? curSoff : null,
-      cum_corners: hasCur ? curCorners : null,
+      cum_xg: hasCur && cur?.xg !== null && curAcc.hasXg ? curAcc.xg : null,
+      cum_axg: hasCur && cur?.axg !== null && curAcc.hasAxg ? curAcc.axg : null,
+      cum_goals: hasCur ? curAcc.goals : null,
+      cum_conceded: hasCur ? curAcc.conceded : null,
+      cum_points: hasCur ? curAcc.points : null,
+      cum_shots_total: hasCur && cur?.shots_total !== null && curAcc.hasShotsTotal ? curAcc.shots_total : null,
+      cum_shots_on_target:
+        hasCur && cur?.shots_on_target !== null && curAcc.hasShotsOnTarget ? curAcc.shots_on_target : null,
+      cum_corners: hasCur && cur?.corners !== null && curAcc.hasCorners ? curAcc.corners : null,
+      cum_fouls: hasCur && cur?.fouls !== null && curAcc.hasFouls ? curAcc.fouls : null,
       // Last Year's Pace
-      cum_xg_baseline: hasBase ? baseXg : null,
-      cum_axg_baseline: hasBase ? baseAxg : null,
-      cum_goals_baseline: hasBase ? baseGoals : null,
-      cum_conceded_baseline: hasBase ? baseConceded : null,
-      cum_points_baseline: hasBase ? basePoints : null,
-      cum_shots_on_target_baseline: hasBase ? baseSot : null,
-      cum_shots_off_target_baseline: hasBase ? baseSoff : null,
-      cum_corners_baseline: hasBase ? baseCorners : null,
+      cum_xg_baseline: hasBase && prev?.xg !== null && baseAcc.hasXg ? baseAcc.xg : null,
+      cum_axg_baseline: hasBase && prev?.axg !== null && baseAcc.hasAxg ? baseAcc.axg : null,
+      cum_goals_baseline: hasBase ? baseAcc.goals : null,
+      cum_conceded_baseline: hasBase ? baseAcc.conceded : null,
+      cum_points_baseline: hasBase ? baseAcc.points : null,
+      cum_shots_total_baseline:
+        hasBase && prev?.shots_total !== null && baseAcc.hasShotsTotal ? baseAcc.shots_total : null,
+      cum_shots_on_target_baseline:
+        hasBase && prev?.shots_on_target !== null && baseAcc.hasShotsOnTarget ? baseAcc.shots_on_target : null,
+      cum_corners_baseline:
+        hasBase && prev?.corners !== null && baseAcc.hasCorners ? baseAcc.corners : null,
+      cum_fouls_baseline:
+        hasBase && prev?.fouls !== null && baseAcc.hasFouls ? baseAcc.fouls : null,
       // Same Opponents
-      cum_xg_same_opp: hasEq ? eqXg : null,
-      cum_axg_same_opp: hasEq ? eqAxg : null,
-      cum_goals_same_opp: hasEq ? eqGoals : null,
-      cum_conceded_same_opp: hasEq ? eqConceded : null,
-      cum_points_same_opp: hasEq ? eqPoints : null,
-      cum_shots_on_target_same_opp: hasEq ? eqSot : null,
-      cum_shots_off_target_same_opp: hasEq ? eqSoff : null,
-      cum_corners_same_opp: hasEq ? eqCorners : null,
+      cum_xg_same_opp: hasEq && matchedEq?.xg !== null && eqAcc.hasXg ? eqAcc.xg : null,
+      cum_axg_same_opp: hasEq && matchedEq?.axg !== null && eqAcc.hasAxg ? eqAcc.axg : null,
+      cum_goals_same_opp: hasEq ? eqAcc.goals : null,
+      cum_conceded_same_opp: hasEq ? eqAcc.conceded : null,
+      cum_points_same_opp: hasEq ? eqAcc.points : null,
+      cum_shots_total_same_opp:
+        hasEq && matchedEq?.shots_total !== null && eqAcc.hasShotsTotal ? eqAcc.shots_total : null,
+      cum_shots_on_target_same_opp:
+        hasEq && matchedEq?.shots_on_target !== null && eqAcc.hasShotsOnTarget ? eqAcc.shots_on_target : null,
+      cum_corners_same_opp:
+        hasEq && matchedEq?.corners !== null && eqAcc.hasCorners ? eqAcc.corners : null,
+      cum_fouls_same_opp:
+        hasEq && matchedEq?.fouls !== null && eqAcc.hasFouls ? eqAcc.fouls : null,
     });
   }
 

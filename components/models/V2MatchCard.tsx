@@ -4,6 +4,10 @@ import GenericTeamCrest from '../analytics/GenericTeamCrest';
 export interface V2MatchPrediction {
   id: string;
   match_id: number;
+  season?: string | null;
+  model_version?: string | null;
+  home_team_id?: number | null;
+  away_team_id?: number | null;
   home_team: string;
   away_team: string;
   matchday: number;
@@ -14,53 +18,68 @@ export interface V2MatchPrediction {
   prob_home: number;
   prob_draw: number;
   prob_away: number;
+  lambda_home?: number | null;
+  lambda_away?: number | null;
+  rho_param?: number | null;
   tactical_delta: number;
   chaos_rating: number;
-  home_floor: number;
-  home_ceiling: number;
-  away_floor: number;
-  away_ceiling: number;
-}
-
-export interface V1MatchPrediction {
-  id: string;
-  gameweek?: string;
-  home_team: string;
-  away_team: string;
-  prob_home: number | null;
-  prob_draw: number | null;
-  prob_away: number | null;
-  favored: string | null;
-  clash_type?: string | null;
-  actual_score?: string | null;
-  actual_result?: 'H' | 'D' | 'A' | null;
+  home_floor: number | null;
+  home_ceiling: number | null;
+  away_floor: number | null;
+  away_ceiling: number | null;
+  home_form?: number | null;
+  away_form?: number | null;
+  home_rest_days?: number | null;
+  away_rest_days?: number | null;
+  home_fatigued?: boolean | null;
+  away_fatigued?: boolean | null;
+  rest_scope?: string | null;
+  rest_mod_home_atk?: number | null;
+  rest_mod_away_atk?: number | null;
+  home_avail_share?: number | null;
+  away_avail_share?: number | null;
+  avail_mod_home_atk?: number | null;
+  avail_mod_away_atk?: number | null;
+  clash_chance_delta?: number | null;
+  clash_finish_delta?: number | null;
+  clash_territory_delta?: number | null;
+  clash_discipline_delta?: number | null;
+  is_cold_start?: boolean | null;
+  generated_at?: string | null;
 }
 
 export interface TeamTacticalProfileV2 {
-  id: string;
+  id?: string;
+  team_id?: number | null;
   team: string;
   season: string;
-  matches_played: number;
-  possession_proxy: number;
-  atk_box_aerial: number;
-  atk_central_penetration: number;
-  atk_transition_speed: number;
-  atk_perimeter_chaos: number;
-  def_box_aerial_suppression: number;
-  def_central_space_denial: number;
-  def_rest_defense: number;
-  def_perimeter_suppression: number;
-  floor: number;
-  ceiling: number;
-  chaos_index: number;
+  matches_played: number | null;
+  xg_matches_played?: number | null;
+  csv_matches_played?: number | null;
+  // 5 contract-verified 0–100 pillars
+  idx_attacking_threat: number | null;
+  idx_finishing_accuracy: number | null;
+  idx_territorial_pressure: number | null;
+  idx_defensive_solidity: number | null;
+  idx_discipline: number | null;
+  // Defensive clash counterparts
+  idx_shot_suppression: number | null;
+  idx_territory_resistance: number | null;
+  // Core model ratings
+  dc_attack?: number | null;
+  dc_defense?: number | null;
+  form_score?: number | null;
+  floor: number | null;
+  ceiling: number | null;
+  chaos_index: number | null;
+  archetype?: string | null;
+  model_version?: string | null;
 }
 
 interface V2MatchCardProps {
   match: V2MatchPrediction;
-  legacyMatch?: V1MatchPrediction | null;
   homeProfile?: TeamTacticalProfileV2 | null;
   awayProfile?: TeamTacticalProfileV2 | null;
-  showComparison?: boolean;
 }
 
 function FootballSlot({ active, team }: { active: boolean; team: 'home' | 'away' }) {
@@ -126,15 +145,11 @@ function MomentumMeter({
   const edge: 'home' | 'away' | 'neutral' =
     intensity === 0 || netDelta === 0 ? 'neutral' : netDelta > 0 ? 'home' : 'away';
 
-  // Home slots (5): indices 0 to 4 (left to right, 4 is nearest center divider)
-  // Expand outward from divider: (4 - i) < intensity
   const homeSlots = [0, 1, 2, 3, 4].map((i) => {
     const isActive = edge === 'home' && 4 - i < intensity;
     return <FootballSlot key={`home-${i}`} active={isActive} team="home" />;
   });
 
-  // Away slots (5): indices 0 to 4 (left to right, 0 is nearest center divider)
-  // Expand outward from divider: i < intensity
   const awaySlots = [0, 1, 2, 3, 4].map((i) => {
     const isActive = edge === 'away' && i < intensity;
     return <FootballSlot key={`away-${i}`} active={isActive} team="away" />;
@@ -152,13 +167,8 @@ function MomentumMeter({
       aria-label={`${pillarName}: ${edgeLabel}`}
       aria-valuenow={netDelta}
     >
-      {/* 5 Home slots */}
       <div className="flex items-center gap-1.5">{homeSlots}</div>
-
-      {/* Center divider */}
       <div className="h-4 w-[2px] bg-slate-300 dark:bg-zinc-700 rounded-full mx-1.5" />
-
-      {/* 5 Away slots */}
       <div className="flex items-center gap-1.5">{awaySlots}</div>
     </div>
   );
@@ -184,6 +194,7 @@ const TEAM_META: Record<string, { id: number; tla: string }> = {
   'Chelsea FC': { id: 61, tla: 'CHE' },
   Coventry: { id: 1076, tla: 'COV' },
   'Coventry City': { id: 1076, tla: 'COV' },
+  'Coventry City FC': { id: 1076, tla: 'COV' },
   'Crystal Palace': { id: 354, tla: 'CRY' },
   'Crystal Palace FC': { id: 354, tla: 'CRY' },
   Everton: { id: 62, tla: 'EVE' },
@@ -192,6 +203,7 @@ const TEAM_META: Record<string, { id: number; tla: string }> = {
   'Fulham FC': { id: 63, tla: 'FUL' },
   Hull: { id: 322, tla: 'HUL' },
   'Hull City': { id: 322, tla: 'HUL' },
+  'Hull City AFC': { id: 322, tla: 'HUL' },
   Ipswich: { id: 349, tla: 'IPS' },
   'Ipswich Town': { id: 349, tla: 'IPS' },
   'Ipswich Town FC': { id: 349, tla: 'IPS' },
@@ -214,12 +226,13 @@ const TEAM_META: Record<string, { id: number; tla: string }> = {
   'Newcastle United': { id: 67, tla: 'NEW' },
   'Newcastle United FC': { id: 67, tla: 'NEW' },
   Nottingham: { id: 351, tla: 'NFO' },
-  'Nott\'m Forest': { id: 351, tla: 'NFO' },
+  "Nott'm Forest": { id: 351, tla: 'NFO' },
   'Nottingham Forest': { id: 351, tla: 'NFO' },
   'Nottingham Forest FC': { id: 351, tla: 'NFO' },
   Southampton: { id: 340, tla: 'SOU' },
   'Southampton FC': { id: 340, tla: 'SOU' },
   Sunderland: { id: 71, tla: 'SUN' },
+  'Sunderland AFC': { id: 71, tla: 'SUN' },
   Tottenham: { id: 73, tla: 'TOT' },
   'Tottenham Hotspur': { id: 73, tla: 'TOT' },
   'Tottenham Hotspur FC': { id: 73, tla: 'TOT' },
@@ -232,11 +245,11 @@ const TEAM_META: Record<string, { id: number; tla: string }> = {
   'Wolverhampton Wanderers': { id: 76, tla: 'WOL' },
 };
 
-function getTeamInfo(teamName: string): { id: number; name: string; tla: string } {
+function getTeamInfo(teamName: string, teamId?: number | null): { id: number; name: string; tla: string } {
   const meta = TEAM_META[teamName] || TEAM_META[teamName.trim()];
   if (meta) {
     return {
-      id: meta.id,
+      id: teamId ?? meta.id,
       name: teamName,
       tla: meta.tla,
     };
@@ -248,7 +261,7 @@ function getTeamInfo(teamName: string): { id: number; name: string; tla: string 
   }
   const clean = teamName.replace(/[^a-zA-Z]/g, '');
   return {
-    id: Math.abs(hash) || 999,
+    id: teamId ?? (Math.abs(hash) || 999),
     name: teamName,
     tla: clean.slice(0, 3).toUpperCase() || 'FC',
   };
@@ -257,12 +270,13 @@ function getTeamInfo(teamName: string): { id: number; name: string; tla: string 
 function getTacticalAdvantageBadge(
   tacticalDelta: number,
   homeTeam: string,
-  awayTeam: string
+  awayTeam: string,
+  homeId?: number | null,
+  awayId?: number | null
 ) {
-  const homeInfo = getTeamInfo(homeTeam);
-  const awayInfo = getTeamInfo(awayTeam);
+  const homeInfo = getTeamInfo(homeTeam, homeId);
+  const awayInfo = getTeamInfo(awayTeam, awayId);
 
-  // Strong Home Edge (>= +15): Full circular frame showing the entire Home crest
   if (tacticalDelta >= 15) {
     return {
       label: `Strong ${homeTeam} Edge`,
@@ -278,7 +292,6 @@ function getTacticalAdvantageBadge(
     };
   }
 
-  // Slight Home Edge (+5 to +14.9): Half Crest (Left Half Only) with vertical seam
   if (tacticalDelta >= 5) {
     return {
       label: `Slight ${homeTeam} Edge`,
@@ -288,22 +301,18 @@ function getTacticalAdvantageBadge(
           className="w-9 h-9 min-w-[36px] min-h-[36px] flex-shrink-0 rounded-full overflow-hidden flex relative border border-emerald-500/45 bg-slate-100 shadow-sm dark:border-emerald-500/35 dark:bg-neutral-950/90 dark:shadow-[0_0_8px_rgba(16,185,129,0.2)]"
           aria-hidden="true"
         >
-          {/* Left half: Home crest */}
           <div className="w-1/2 h-full overflow-hidden relative">
             <div className="absolute left-0 top-0">
               <GenericTeamCrest team={homeInfo} size={36} />
             </div>
           </div>
-          {/* Vertical center seam */}
           <div className="absolute left-1/2 top-0 bottom-0 w-[1px] bg-emerald-500/50 z-10 -translate-x-1/2" />
-          {/* Right half: muted/empty */}
           <div className="w-1/2 h-full bg-slate-200/80 dark:bg-zinc-950/80 relative" />
         </div>
       ),
     };
   }
 
-  // Strong Away Edge (<= -15): Full circular frame showing the entire Away crest
   if (tacticalDelta <= -15) {
     return {
       label: `Strong ${awayTeam} Edge`,
@@ -319,7 +328,6 @@ function getTacticalAdvantageBadge(
     };
   }
 
-  // Slight Away Edge (-14.9 to -5): Half Crest (Right Half Only) with vertical seam
   if (tacticalDelta <= -5) {
     return {
       label: `Slight ${awayTeam} Edge`,
@@ -329,11 +337,8 @@ function getTacticalAdvantageBadge(
           className="w-9 h-9 min-w-[36px] min-h-[36px] flex-shrink-0 rounded-full overflow-hidden flex relative border border-sky-500/45 bg-slate-100 shadow-sm dark:border-sky-500/35 dark:bg-neutral-950/90 dark:shadow-[0_0_8px_rgba(14,165,233,0.2)]"
           aria-hidden="true"
         >
-          {/* Left half: muted/empty */}
           <div className="w-1/2 h-full bg-slate-200/80 dark:bg-zinc-950/80 relative" />
-          {/* Vertical center seam */}
           <div className="absolute left-1/2 top-0 bottom-0 w-[1px] bg-sky-500/50 z-10 -translate-x-1/2" />
-          {/* Right half: Away crest */}
           <div className="w-1/2 h-full overflow-hidden relative">
             <div className="absolute right-0 top-0">
               <GenericTeamCrest team={awayInfo} size={36} />
@@ -344,7 +349,6 @@ function getTacticalAdvantageBadge(
     };
   }
 
-  // Tactical Parity (-4.9 to +4.9): Split Crest (50/50)
   return {
     label: 'Tactical Parity',
     textColor: 'text-slate-700 dark:text-zinc-300',
@@ -353,15 +357,12 @@ function getTacticalAdvantageBadge(
         className="w-9 h-9 min-w-[36px] min-h-[36px] flex-shrink-0 rounded-full overflow-hidden flex relative border border-slate-300 bg-slate-100 shadow-sm dark:border-zinc-700 dark:bg-neutral-950 dark:shadow-[0_0_6px_rgba(113,113,122,0.2)]"
         aria-hidden="true"
       >
-        {/* Left half: Home crest */}
         <div className="w-1/2 h-full overflow-hidden relative">
           <div className="absolute left-0 top-0">
             <GenericTeamCrest team={homeInfo} size={36} />
           </div>
         </div>
-        {/* Center seam */}
         <div className="absolute left-1/2 top-0 bottom-0 w-[1px] bg-slate-400 dark:bg-zinc-600 z-10 -translate-x-1/2" />
-        {/* Right half: Away crest */}
         <div className="w-1/2 h-full overflow-hidden relative">
           <div className="absolute right-0 top-0">
             <GenericTeamCrest team={awayInfo} size={36} />
@@ -372,16 +373,34 @@ function getTacticalAdvantageBadge(
   };
 }
 
+function computeClashDelta(
+  directDelta: number | null | undefined,
+  homeAtk: number | null | undefined,
+  awayDef: number | null | undefined,
+  awayAtk: number | null | undefined,
+  homeDef: number | null | undefined
+): number | null {
+  if (directDelta !== null && directDelta !== undefined && Number.isFinite(Number(directDelta))) {
+    return Number(directDelta);
+  }
+  if (
+    homeAtk !== null && homeAtk !== undefined &&
+    awayDef !== null && awayDef !== undefined &&
+    awayAtk !== null && awayAtk !== undefined &&
+    homeDef !== null && homeDef !== undefined
+  ) {
+    return Number(((homeAtk - awayDef) - (awayAtk - homeDef)).toFixed(1));
+  }
+  return null;
+}
+
 export default function V2MatchCard({
   match,
-  legacyMatch,
   homeProfile,
   awayProfile,
-  showComparison = false,
 }: V2MatchCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Parse Date
   const rawDate = match.utc_date ? new Date(match.utc_date) : null;
   const formattedDate =
     rawDate && !isNaN(rawDate.getTime())
@@ -395,44 +414,14 @@ export default function V2MatchCard({
         }) + ' UTC'
       : 'TBD';
 
-  // Probabilities (0-100%)
   const pHomeV2 = Math.round(match.prob_home * 100);
   const pDrawV2 = Math.round(match.prob_draw * 100);
   const pAwayV2 = Math.round(match.prob_away * 100);
 
-  // Legacy V1 Probabilities
-  const pHomeV1 = legacyMatch?.prob_home !== null && legacyMatch?.prob_home !== undefined ? Math.round(Number(legacyMatch.prob_home)) : null;
-  const pDrawV1 = legacyMatch?.prob_draw !== null && legacyMatch?.prob_draw !== undefined ? Math.round(Number(legacyMatch.prob_draw)) : null;
-  const pAwayV1 = legacyMatch?.prob_away !== null && legacyMatch?.prob_away !== undefined ? Math.round(Number(legacyMatch.prob_away)) : null;
-
-  // Determine V2 Favored outcome
   const maxPV2 = Math.max(match.prob_home, match.prob_draw, match.prob_away);
   const v2FavoredCode =
     maxPV2 === match.prob_home ? 'H' : maxPV2 === match.prob_away ? 'A' : 'D';
-  const v2FavoredLabel =
-    maxPV2 === match.prob_home
-      ? match.home_team
-      : maxPV2 === match.prob_away
-      ? match.away_team
-      : 'Draw';
 
-  // Determine V1 Favored outcome
-  const v1FavoredCode =
-    legacyMatch?.favored === 'Home'
-      ? 'H'
-      : legacyMatch?.favored === 'Away'
-      ? 'A'
-      : legacyMatch?.favored === 'Draw'
-      ? 'D'
-      : null;
-
-  // Check for Model Divergence
-  const hasDivergence =
-    v1FavoredCode !== null && v1FavoredCode !== v2FavoredCode;
-  const v2HomeShift =
-    pHomeV1 !== null ? pHomeV2 - pHomeV1 : null;
-
-  // Accuracy evaluation for finished matches
   const isFinished = match.status === 'FINISHED' && match.home_score !== null && match.away_score !== null;
   let actualResult: 'H' | 'D' | 'A' | null = null;
   let outcomeBadge: { label: string; style: string } | null = null;
@@ -442,13 +431,12 @@ export default function V2MatchCard({
     else if (match.home_score === match.away_score) actualResult = 'D';
     else actualResult = 'A';
 
-    // Strict Double Chance logic against the active model's primary pick
     const isDirectHit = v2FavoredCode === actualResult;
-    const isDoubleChanceHit = !isDirectHit && (
-      (v2FavoredCode === 'H' && actualResult === 'D') ||
-      (v2FavoredCode === 'A' && actualResult === 'D') ||
-      (v2FavoredCode === 'D' && (actualResult === 'H' || actualResult === 'A'))
-    );
+    const isDoubleChanceHit =
+      !isDirectHit &&
+      ((v2FavoredCode === 'H' && actualResult === 'D') ||
+        (v2FavoredCode === 'A' && actualResult === 'D') ||
+        (v2FavoredCode === 'D' && (actualResult === 'H' || actualResult === 'A')));
 
     if (isDirectHit) {
       outcomeBadge = {
@@ -471,69 +459,133 @@ export default function V2MatchCard({
     }
   }
 
-  // 4-Pillar Net Matchup Deltas: (home_atk - away_def) - (away_atk - home_def)
-  const netCentral =
-    ((homeProfile?.atk_central_penetration ?? 0) - (awayProfile?.def_central_space_denial ?? 0)) -
-    ((awayProfile?.atk_central_penetration ?? 0) - (homeProfile?.def_central_space_denial ?? 0));
+  // 4 Redesigned Directional Clash Tug-of-War Rows (Spec 010 Free Data Contract)
+  const chanceDelta = computeClashDelta(
+    match.clash_chance_delta,
+    homeProfile?.idx_attacking_threat,
+    awayProfile?.idx_defensive_solidity,
+    awayProfile?.idx_attacking_threat,
+    homeProfile?.idx_defensive_solidity
+  );
 
-  const netTransition =
-    ((homeProfile?.atk_transition_speed ?? 0) - (awayProfile?.def_rest_defense ?? 0)) -
-    ((awayProfile?.atk_transition_speed ?? 0) - (homeProfile?.def_rest_defense ?? 0));
+  const finishDelta = computeClashDelta(
+    match.clash_finish_delta,
+    homeProfile?.idx_finishing_accuracy,
+    awayProfile?.idx_shot_suppression,
+    awayProfile?.idx_finishing_accuracy,
+    homeProfile?.idx_shot_suppression
+  );
 
-  const netAerial =
-    ((homeProfile?.atk_box_aerial ?? 0) - (awayProfile?.def_box_aerial_suppression ?? 0)) -
-    ((awayProfile?.atk_box_aerial ?? 0) - (homeProfile?.def_box_aerial_suppression ?? 0));
+  const territoryDelta = computeClashDelta(
+    match.clash_territory_delta,
+    homeProfile?.idx_territorial_pressure,
+    awayProfile?.idx_territory_resistance,
+    awayProfile?.idx_territorial_pressure,
+    homeProfile?.idx_territory_resistance
+  );
 
-  const netPerimeter =
-    ((homeProfile?.atk_perimeter_chaos ?? 0) - (awayProfile?.def_perimeter_suppression ?? 0)) -
-    ((awayProfile?.atk_perimeter_chaos ?? 0) - (homeProfile?.def_perimeter_suppression ?? 0));
+  const disciplineDelta =
+    match.clash_discipline_delta !== null && match.clash_discipline_delta !== undefined
+      ? Number(match.clash_discipline_delta)
+      : homeProfile?.idx_discipline !== null &&
+          homeProfile?.idx_discipline !== undefined &&
+          awayProfile?.idx_discipline !== null &&
+          awayProfile?.idx_discipline !== undefined
+        ? Number((homeProfile.idx_discipline - awayProfile.idx_discipline).toFixed(1))
+        : null;
 
   const pillars = [
     {
-      name: 'Central Penetration vs Space Denial',
-      netDelta: netCentral,
-      dotColor: 'bg-emerald-400',
+      name: 'Chance Creation vs Defensive Solidity',
+      netDelta: chanceDelta,
+      dotColor: 'bg-emerald-500 dark:bg-emerald-400',
     },
     {
-      name: 'Transition Speed vs Rest Defense',
-      netDelta: netTransition,
-      dotColor: 'bg-sky-400',
+      name: 'Finishing Accuracy vs Shot Suppression',
+      netDelta: finishDelta,
+      dotColor: 'bg-sky-500 dark:bg-sky-400',
     },
     {
-      name: 'Aerial / Cross Threat vs Aerial Suppression',
-      netDelta: netAerial,
-      dotColor: 'bg-amber-400',
+      name: 'Territorial Pressure vs Box Resistance',
+      netDelta: territoryDelta,
+      dotColor: 'bg-amber-500 dark:bg-amber-400',
     },
     {
-      name: 'Distance Chaos vs Distance Suppression',
-      netDelta: netPerimeter,
-      dotColor: 'bg-rose-400',
+      name: 'Match Discipline Edge',
+      netDelta: disciplineDelta,
+      dotColor: 'bg-violet-500 dark:bg-violet-400',
     },
   ];
 
   const tacticalBadge = getTacticalAdvantageBadge(
     match.tactical_delta,
     match.home_team,
-    match.away_team
+    match.away_team,
+    match.home_team_id,
+    match.away_team_id
   );
+
+  const homeForm = match.home_form ?? homeProfile?.form_score ?? null;
+  const awayForm = match.away_form ?? awayProfile?.form_score ?? null;
+  const homeFloor = match.home_floor ?? homeProfile?.floor ?? null;
+  const homeCeil = match.home_ceiling ?? homeProfile?.ceiling ?? null;
+  const awayFloor = match.away_floor ?? awayProfile?.floor ?? null;
+  const awayCeil = match.away_ceiling ?? awayProfile?.ceiling ?? null;
+
+  const restLabel = match.rest_scope === 'PL_ONLY' ? 'PL' : 'PL/CL';
+  const homeShortRest =
+    match.home_rest_days !== null &&
+    match.home_rest_days !== undefined &&
+    (match.home_fatigued || Number(match.home_rest_days) < 5.0);
+  const awayShortRest =
+    match.away_rest_days !== null &&
+    match.away_rest_days !== undefined &&
+    (match.away_fatigued || Number(match.away_rest_days) < 5.0);
+
+  const homeLowAvail =
+    match.home_avail_share !== null &&
+    match.home_avail_share !== undefined &&
+    Number(match.home_avail_share) < 0.85;
+  const awayLowAvail =
+    match.away_avail_share !== null &&
+    match.away_avail_share !== undefined &&
+    Number(match.away_avail_share) < 0.85;
+
+  const hasProjXg =
+    match.lambda_home !== null &&
+    match.lambda_home !== undefined &&
+    match.lambda_away !== null &&
+    match.lambda_away !== undefined;
 
   return (
     <div className="group relative rounded-2xl border border-slate-300/80 bg-white/95 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md transition-all duration-300 hover:border-slate-400/80 hover:bg-white hover:shadow-md hover:shadow-slate-900/[0.08] dark:border-neutral-800/80 dark:bg-neutral-900/60 dark:shadow-lg dark:hover:border-neutral-700 dark:hover:bg-neutral-900/90 dark:hover:shadow-xl dark:hover:shadow-black/40 overflow-hidden flex flex-col justify-between">
-      {/* Top Bar: Kickoff, Badges, Divergence */}
+      {/* Top Bar: Kickoff, Tactical Badge & Outcome */}
       <div className="p-4 sm:p-5 border-b border-slate-200/80 bg-slate-50/80 dark:border-neutral-800/50 dark:bg-neutral-950/40">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-slate-600 dark:text-neutral-400">
-            <span className="font-mono text-[11px] text-slate-600 dark:text-neutral-400 tracking-wider">
+          <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-neutral-400">
+            <span className="font-mono text-[11px] tracking-wider">
               {formattedDate}
             </span>
             <span className="text-slate-300 dark:text-neutral-700">•</span>
             <span className="font-semibold text-slate-800 dark:text-neutral-300">
               GW {match.matchday}
             </span>
+            {hasProjXg && (
+              <>
+                <span className="text-slate-300 dark:text-neutral-700">•</span>
+                <span className="inline-flex items-center rounded-md border border-slate-300/80 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
+                  Proj xG {Number(match.lambda_home).toFixed(2)}–{Number(match.lambda_away).toFixed(2)}
+                </span>
+              </>
+            )}
+            {match.is_cold_start && (
+              <span className="inline-flex items-center rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300">
+                Early Season Prior
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Tactical Narrative Advantage Badge (Horizontal Lockup) */}
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 min-w-[36px] min-h-[36px] flex-shrink-0 flex items-center justify-center">
                 {tacticalBadge.icon}
@@ -548,45 +600,52 @@ export default function V2MatchCard({
               </div>
             </div>
 
-            {/* Additional Badges */}
-            {(showComparison && hasDivergence || outcomeBadge) && (
-              <div className="flex flex-col gap-1.5 self-center">
-                {showComparison && hasDivergence && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 border border-purple-300 px-2 py-0.5 text-[11px] font-bold text-purple-700 animate-pulse dark:bg-purple-500/20 dark:border-purple-500/40 dark:text-purple-300">
-                    <span>⚡ Model Divergence</span>
-                  </span>
-                )}
-                {outcomeBadge && (
-                  <span
-                    className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${outcomeBadge.style}`}
-                  >
-                    {outcomeBadge.label}
-                  </span>
-                )}
-              </div>
+            {outcomeBadge && (
+              <span
+                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${outcomeBadge.style}`}
+              >
+                {outcomeBadge.label}
+              </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* Main Card Body: Teams, Scores/Odds */}
+      {/* Main Card Body */}
       <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
-        {/* Teams and Score Area */}
-        <div className="grid grid-cols-12 items-center gap-2 mb-6">
+        {/* Teams, Score / VS, Form, Floor-Ceil, Rest & Availability Badges */}
+        <div className="grid grid-cols-12 items-start gap-2 mb-6">
           {/* Home Team */}
           <div className="col-span-5 text-left">
             <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
               {match.home_team}
             </div>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-neutral-400">
-              <span className="font-mono text-[11px] text-slate-500 dark:text-neutral-400">
-                Floor {match.home_floor.toFixed(0)} - Ceil {match.home_ceiling.toFixed(0)}
-              </span>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+              {homeFloor !== null && homeCeil !== null && (
+                <span className="font-mono text-slate-600 dark:text-neutral-400">
+                  Floor {Number(homeFloor).toFixed(0)} – Ceil {Number(homeCeil).toFixed(0)}
+                </span>
+              )}
+              {homeForm !== null && (
+                <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-700 border border-slate-200 dark:bg-neutral-800 dark:text-neutral-200 dark:border-neutral-700">
+                  Form {Number(homeForm).toFixed(0)}
+                </span>
+              )}
+              {homeShortRest && (
+                <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 font-mono font-semibold text-amber-800 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40">
+                  Short Rest ({restLabel}): {Number(match.home_rest_days).toFixed(1)}d
+                </span>
+              )}
+              {homeLowAvail && (
+                <span className="inline-flex items-center rounded bg-rose-50 px-1.5 py-0.5 font-mono font-semibold text-rose-800 border border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-500/40">
+                  Squad Avail: {Math.round(Number(match.home_avail_share) * 100)}%
+                </span>
+              )}
             </div>
           </div>
 
           {/* Center: Score or VS Badge */}
-          <div className="col-span-2 text-center flex flex-col items-center justify-center">
+          <div className="col-span-2 text-center flex flex-col items-center justify-center pt-0.5">
             {isFinished ? (
               <div className="inline-flex items-center justify-center rounded-xl bg-slate-100 border border-slate-200 px-3 py-1 text-lg sm:text-xl font-black text-slate-900 tracking-wider shadow-inner dark:bg-neutral-950/80 dark:border-neutral-800 dark:text-white">
                 <span>{match.home_score}</span>
@@ -608,15 +667,32 @@ export default function V2MatchCard({
             <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
               {match.away_team}
             </div>
-            <div className="mt-1 flex items-center justify-end gap-1.5 text-xs text-slate-500 dark:text-neutral-400">
-              <span className="font-mono text-[11px] text-slate-500 dark:text-neutral-400">
-                Floor {match.away_floor.toFixed(0)} - Ceil {match.away_ceiling.toFixed(0)}
-              </span>
+            <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5 text-[11px]">
+              {awayFloor !== null && awayCeil !== null && (
+                <span className="font-mono text-slate-600 dark:text-neutral-400">
+                  Floor {Number(awayFloor).toFixed(0)} – Ceil {Number(awayCeil).toFixed(0)}
+                </span>
+              )}
+              {awayForm !== null && (
+                <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-700 border border-slate-200 dark:bg-neutral-800 dark:text-neutral-200 dark:border-neutral-700">
+                  Form {Number(awayForm).toFixed(0)}
+                </span>
+              )}
+              {awayShortRest && (
+                <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 font-mono font-semibold text-amber-800 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40">
+                  Short Rest ({restLabel}): {Number(match.away_rest_days).toFixed(1)}d
+                </span>
+              )}
+              {awayLowAvail && (
+                <span className="inline-flex items-center rounded bg-rose-50 px-1.5 py-0.5 font-mono font-semibold text-rose-800 border border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-500/40">
+                  Squad Avail: {Math.round(Number(match.away_avail_share) * 100)}%
+                </span>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Probability Bars (V2 Model) */}
+        {/* Probability Bars (Dixon-Coles V2) */}
         <div className="mb-4">
           <div className="flex items-center justify-between text-xs font-semibold mb-1.5 text-slate-700 dark:text-neutral-300">
             <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
@@ -636,7 +712,6 @@ export default function V2MatchCard({
             </div>
           </div>
 
-          {/* Segmented Bar */}
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-neutral-800 flex shadow-inner">
             <div
               style={{ width: `${pHomeV2}%` }}
@@ -656,68 +731,6 @@ export default function V2MatchCard({
           </div>
         </div>
 
-        {/* Side-by-Side Comparison Box (When Enabled) */}
-        {showComparison && (
-          <div className="mb-4 rounded-xl border border-slate-200/90 bg-slate-50/90 p-3 sm:p-4 dark:border-neutral-800/90 dark:bg-neutral-950/60">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-2 border-b border-slate-200 pb-1.5 dark:text-neutral-400 dark:border-neutral-800/60">
-              <span>MODEL COMPARISON</span>
-              {legacyMatch?.clash_type && (
-                <span className="text-slate-500 dark:text-neutral-400 font-normal">
-                  V1 Clash: {legacyMatch.clash_type}
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              {/* V1 Legacy Column */}
-              <div className="rounded-lg bg-white p-2.5 border border-slate-200/90 dark:bg-neutral-900/60 dark:border-neutral-800/50">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-neutral-400">V1 (Legacy Model)</span>
-                  <span className="text-[11px] font-semibold text-slate-800 dark:text-neutral-300">
-                    Pick: {legacyMatch?.favored || 'TBD'}
-                  </span>
-                </div>
-                {pHomeV1 !== null ? (
-                  <div className="flex items-center justify-between font-mono text-[11px] text-slate-600 dark:text-neutral-400">
-                    <span>H: {pHomeV1}%</span>
-                    <span>D: {pDrawV1}%</span>
-                    <span>A: {pAwayV1}%</span>
-                  </div>
-                ) : (
-                  <div className="text-[11px] text-slate-500 dark:text-neutral-400 italic">No legacy data</div>
-                )}
-              </div>
-
-              {/* V2 Tactical Column */}
-              <div className="rounded-lg bg-emerald-50/80 p-2.5 border border-emerald-300/80 dark:bg-emerald-950/20 dark:border-emerald-500/30">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">V2 (Tactical Engine)</span>
-                  <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                    Pick: {v2FavoredLabel}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between font-mono text-[11px] text-slate-700 dark:text-neutral-300">
-                  <span className={v2HomeShift && Math.abs(v2HomeShift) >= 8 ? 'text-emerald-700 dark:text-emerald-300 font-bold' : ''}>
-                    H: {pHomeV2}%
-                  </span>
-                  <span>D: {pDrawV2}%</span>
-                  <span>A: {pAwayV2}%</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Shift Annotation */}
-            {v2HomeShift !== null && Math.abs(v2HomeShift) >= 5 && (
-              <div className="mt-2 text-[11px] text-slate-600 dark:text-neutral-400 flex items-center justify-between">
-                <span>V2 Home Shift:</span>
-                <span className={`font-mono font-bold ${v2HomeShift > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
-                  {v2HomeShift > 0 ? `+${v2HomeShift}%` : `${v2HomeShift}%`} vs V1
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Footer Toggle Inspector Button */}
         <button
           type="button"
@@ -726,7 +739,7 @@ export default function V2MatchCard({
         >
           <span className="flex items-center gap-1.5">
             <span>📊</span>
-            <span>{isExpanded ? 'Hide Tactical Inspector' : 'Inspect 4-Pillar Clash & Tendencies'}</span>
+            <span>{isExpanded ? 'Hide Tactical Clash Inspector' : 'Inspect 4-Row Clash Breakdown'}</span>
           </span>
           <span className="text-slate-500 dark:text-neutral-400 transition-transform duration-200">
             {isExpanded ? '▲' : '▼'}
@@ -737,11 +750,10 @@ export default function V2MatchCard({
       {/* Expandable Tactical Breakdown Inspector */}
       {isExpanded && (
         <div className="border-t border-slate-200/90 bg-slate-50/90 p-5 sm:p-6 transition-all duration-300 dark:border-neutral-800 dark:bg-neutral-950/80">
-          {/* Header & Matchup Legend */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-                4-Pillar Tactical Matchup Breakdown
+                Directional Tactical Clash Breakdown
               </h4>
             </div>
             <div className="flex items-center gap-3 text-[11px]">
@@ -757,7 +769,6 @@ export default function V2MatchCard({
             </div>
           </div>
 
-          {/* Obfuscated 5-Football Momentum Tug-of-War Rows */}
           <div className="space-y-2.5 text-xs">
             {pillars.map((pillar) => (
               <div
@@ -769,23 +780,31 @@ export default function V2MatchCard({
                   {pillar.name}
                 </span>
 
-                <div className="flex items-center justify-end">
-                  <MomentumMeter
-                    netDelta={pillar.netDelta}
-                    homeTeam={match.home_team}
-                    awayTeam={match.away_team}
-                    pillarName={pillar.name}
-                  />
+                <div className="flex items-center justify-end gap-3">
+                  {pillar.netDelta !== null ? (
+                    <MomentumMeter
+                      netDelta={pillar.netDelta}
+                      homeTeam={match.home_team}
+                      awayTeam={match.away_team}
+                      pillarName={pillar.name}
+                    />
+                  ) : (
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-neutral-400">
+                      Pending data
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Footer note & Chaos dynamic */}
-          <div className="mt-3.5 flex items-center justify-between border-t border-slate-200/80 pt-3 text-[11px] text-slate-600 dark:border-neutral-800/60 dark:text-neutral-400">
-            <span className="text-slate-500 dark:text-neutral-400">Tactical Phase Momentum Tug-of-War</span>
-            <div className="font-mono text-slate-600 dark:text-neutral-400">
-              Chaos Rating: <span className="text-slate-900 dark:text-neutral-200 font-semibold">{match.chaos_rating.toFixed(1)}</span>
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 text-[11px] text-slate-600 dark:border-neutral-800/60 dark:text-neutral-400">
+            <span>
+              Model: <code className="font-mono text-slate-800 dark:text-neutral-200">{match.model_version || 'v2.2-dc-free'}</code>
+              {' '}• Rest Scope: <strong className="text-slate-700 dark:text-neutral-300">{restLabel}</strong>
+            </span>
+            <div className="font-mono">
+              Chaos Rating: <span className="text-slate-900 dark:text-neutral-200 font-semibold">{Number(match.chaos_rating).toFixed(1)}</span>
             </div>
           </div>
         </div>

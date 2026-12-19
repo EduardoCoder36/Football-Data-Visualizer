@@ -1,16 +1,28 @@
-name: Update Tactical Engine V2 (Automated Pipeline)
+name: Update Predictions V2 (Free Data Contract)
 
 on:
-  workflow_dispatch: # Allows manual trigger via GitHub UI or phone shortcut
-  # Phase 1 Data Integrity Cleanup (Task 011): Scheduled runs disabled while V2 tactical pipeline is rebuilt.
-  # See docs/data-architecture-audit.md for details.
-  # schedule:
-  #   # Runs daily at 06:00 UTC to capture overnight updates / match results
-  #   - cron: '0 6 * * *'
+  workflow_dispatch: # Manual trigger via GitHub UI
+  schedule:
+    # Daily overnight refresh at 06:00 UTC (FPL xG/xGA, availability, CSV backfill, V2 model)
+    - cron: '0 6 * * *'
+    # Post-matchday refresh at 23:30 UTC on Sat, Sun, Mon, Wed (shortly after sync.yml at 23:00 UTC)
+    - cron: '30 23 * * 0,1,3,6'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: predictions-v2-pipeline
+  cancel-in-progress: false
 
 jobs:
   update-v2-engine:
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PYTHONUNBUFFERED: '1'
 
     steps:
       - name: Check out repository
@@ -22,47 +34,85 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install dependencies
+      - name: Install free-pipeline dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install requests supabase python-dotenv pandas numpy soccerdata beautifulsoup4 html5lib
+          pip install requests python-dotenv pandas numpy
 
-      - name: Step 1 - Lock Finished Matches & Capture Results
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+      - name: Step 1 - Ingest Official FPL Match Telemetry & Squad Availability
+        id: step_fpl
         run: |
-          python scripts/sync_upcoming_predictions_v2.py --lock-finished
+          python scripts/ingest_fpl_match_stats.py
 
-      - name: Step 1b - Sync Per-Match Raw Stats & Recalculate Cumulative Trajectories
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
-          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+      - name: Step 2 - Ingest Football-Data.co.uk Shots, Corners, Fouls & Archive CSVs
+        id: step_csv
         run: |
-          python scripts/sync_match_raw_stats.py
+          python scripts/ingest_football_data_uk.py
 
-      - name: Step 2 - Fetch Raw Stats (Understat & football-data.org)
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
-        run: |
-          python scripts/fetch_raw_stats_v2.py
-
-      - name: Step 3 - Recompute Form-Weighted Tactical Profiles V2
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      - name: Step 3 - Compute Tactical Profiles V2 (5 Pillars & Per-90 Rates)
+        id: step_profiles
         run: |
           python scripts/compute_tactical_profiles_v2.py
 
-      - name: Step 4 - Synchronize Upcoming Match Predictions V2
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+      - name: Step 4 - Sync Upcoming Predictions V2 (v2.2-dc-free)
+        id: step_preds
         run: |
           python scripts/sync_upcoming_predictions_v2.py
+
+      - name: Write pipeline summary
+        if: always()
+        run: |
+          {
+            echo "### Predictions V2 Pipeline Summary (\`v2.2-dc-free\`)"
+            echo ""
+            echo "| Stage | Script | Outcome |"
+            echo "| :--- | :--- | :--- |"
+            echo "| 1. FPL Telemetry & Availability | \`scripts/ingest_fpl_match_stats.py\` | ${{ steps.step_fpl.outcome }} |"
+            echo "| 2. Football-Data.co.uk CSV | \`scripts/ingest_football_data_uk.py\` | ${{ steps.step_csv.outcome }} |"
+            echo "| 3. Tactical Profiles V2 | \`scripts/compute_tactical_profiles_v2.py\` | ${{ steps.step_profiles.outcome }} |"
+            echo "| 4. Upcoming Predictions V2 | \`scripts/sync_upcoming_predictions_v2.py\` | ${{ steps.step_preds.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or comment on failure alert issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const labels = ['pipeline-alert', 'predictions-v2'];
+            const title = 'Predictions V2 Pipeline Failure Alert';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              `### Predictions V2 pipeline failed (\`v2.2-dc-free\`)`,
+              ``,
+              `- **Run:** ${runUrl}`,
+              `- **Timestamp (UTC):** ${new Date().toISOString()}`,
+              `- **Step 1 (FPL):** ${{ steps.step_fpl.outcome }}`,
+              `- **Step 2 (CSV):** ${{ steps.step_csv.outcome }}`,
+              `- **Step 3 (Profiles):** ${{ steps.step_profiles.outcome }}`,
+              `- **Step 4 (Predictions):** ${{ steps.step_preds.outcome }}`,
+            ].join('\n');
+
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'pipeline-alert,predictions-v2',
+              per_page: 5,
+            });
+
+            if (issues.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issues[0].number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+                labels,
+              });
+            }

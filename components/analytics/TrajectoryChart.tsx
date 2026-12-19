@@ -62,8 +62,8 @@ interface PointCoord {
 
 /**
  * Semantic Unit Groups for Dual Y-Axis Logic:
- * - Group A (Goals & Value): Goals Scored, Goals Conceded, Cum. xG, Cum. aXG, Points
- * - Group B (Volume & Actions): Shots on Target, Shots off Target, Corners
+ * - Group A (Goals & Value): Goals Scored, Goals Conceded, Cum. xG, Cum. xGA, Points
+ * - Group B (Volume & Actions): Total Shots, Shots on Target, Corners, Fouls
  * Dual Y-Axes only activate when active metrics span BOTH Group A and Group B.
  */
 const GROUP_A_GOALS_AND_VALUE = new Set<TeamMetricKey>([
@@ -75,9 +75,10 @@ const GROUP_A_GOALS_AND_VALUE = new Set<TeamMetricKey>([
 ]);
 
 const GROUP_B_VOLUME_AND_ACTIONS = new Set<TeamMetricKey>([
+  "cum_shots_total",
   "cum_shots_on_target",
-  "cum_shots_off_target",
   "cum_corners",
+  "cum_fouls",
 ]);
 
 const DEFAULT_METRIC_PEAKS: Record<TeamMetricKey, number> = {
@@ -86,9 +87,10 @@ const DEFAULT_METRIC_PEAKS: Record<TeamMetricKey, number> = {
   cum_goals: 10,
   cum_conceded: 10,
   cum_points: 25,
+  cum_shots_total: 120,
   cum_shots_on_target: 45,
-  cum_shots_off_target: 45,
   cum_corners: 50,
+  cum_fouls: 90,
 };
 
 /**
@@ -438,15 +440,16 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     return undefined;
   }, [viewMode, activeMetricKeys]);
 
-  // Detect whether match_raw_stats advanced telemetry is absent (Phase 1 rebuild state)
+  // Detect whether match_raw_stats advanced telemetry is absent (genuine null guard)
   const hasAdvancedRawMetrics = useMemo(() => {
     return teamMetrics.some(
       (pt) =>
-        (pt.match_xg !== null && pt.match_xg > 0) ||
-        (pt.match_axg !== null && pt.match_axg > 0) ||
-        (pt.match_shots_on_target !== null && pt.match_shots_on_target > 0) ||
-        (pt.match_shots_off_target !== null && pt.match_shots_off_target > 0) ||
-        (pt.match_corners !== null && pt.match_corners > 0)
+        pt.match_xg !== null ||
+        pt.match_axg !== null ||
+        pt.match_shots_total !== null ||
+        pt.match_shots_on_target !== null ||
+        pt.match_corners !== null ||
+        pt.match_fouls !== null
     );
   }, [teamMetrics]);
 
@@ -570,7 +573,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   /**
    * Semantic Dual-Axis Partitioning:
    * - Group A (Goals & Value): cum_goals, cum_conceded, cum_xg, cum_axg, cum_points
-   * - Group B (Volume & Actions): cum_shots_on_target, cum_shots_off_target, cum_corners
+   * - Group B (Volume & Actions): cum_shots_total, cum_shots_on_target, cum_corners, cum_fouls
    * Rule:
    * - If all active metrics belong to the same semantic group (all Group A or all Group B),
    *   keep them on a single unified Left Y-Axis for direct comparison.
@@ -1651,15 +1654,17 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                             )}
                           </div>
                           <div className="flex flex-col gap-1.5">
-                            {payload.map((entry: any, index: number) => {
-                              const rawKey = String(entry.dataKey || "");
-                              const baseKey = rawKey.replace(/(_baseline|_same_opp)$/, "") as TeamMetricKey;
-                              const chip =
-                                TEAM_METRIC_CHIPS.find((c) => c.key === baseKey) ||
-                                TEAM_METRIC_CHIPS.find((c) => c.matchKey === rawKey);
-                              const formattedVal = chip?.isFloat
-                                ? Number(entry.value).toFixed(2)
-                                : entry.value;
+                            {payload
+                              .filter((entry: any) => entry.value !== null && entry.value !== undefined)
+                              .map((entry: any, index: number) => {
+                                const rawKey = String(entry.dataKey || "");
+                                const baseKey = rawKey.replace(/(_baseline|_same_opp)$/, "") as TeamMetricKey;
+                                const chip =
+                                  TEAM_METRIC_CHIPS.find((c) => c.key === baseKey) ||
+                                  TEAM_METRIC_CHIPS.find((c) => c.matchKey === rawKey);
+                                const formattedVal = chip?.isFloat
+                                  ? Number(entry.value).toFixed(2)
+                                  : entry.value;
                               const unit = chip?.unit ? ` ${chip.unit}` : "";
                               const axisSide =
                                 metricAxisConfig.hasMultiMetricRightAxis && chip
@@ -1770,7 +1775,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                               </g>
                             );
                           }}
-                          connectNulls
+                          connectNulls={false}
                         />
                       )}
                       {showLastYearPace && !primaryTeam?.isPromoted && (
@@ -1784,7 +1789,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                           strokeDasharray="5 5"
                           strokeOpacity={0.75}
                           dot={{ r: 2, fill: chip.color }}
-                          connectNulls
+                          connectNulls={false}
                         />
                       )}
                       {showSameOpponents && !primaryTeam?.isPromoted && (
@@ -1798,7 +1803,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                           strokeDasharray="2 2"
                           strokeOpacity={0.65}
                           dot={{ r: 2, fill: chip.color }}
-                          connectNulls
+                          connectNulls={false}
                         />
                       )}
                     </React.Fragment>
