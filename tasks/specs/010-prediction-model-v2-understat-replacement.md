@@ -671,6 +671,72 @@ Every backtest report must output the full ablation ladder head-to-head:
 - **Untouched:** `.github/workflows/sync.yml`, `services/sync-worker/`, parked `dev.*` tables, and Supabase database state (migration **not** executed).
 - **Next Manual Step:** Review and execute [20261219163000_spec010_free_data_contract.sql](file:///d:/Projects/Football-Data-Visualizer/supabase/migrations/20261219163000_spec010_free_data_contract.sql) in the Supabase SQL Editor, then run both ingesters without `--dry-run` (FPL first, CSV second) before starting Slice 2.
 
+---
+
+## Slice 2 Dev Handoff (Dixon-Coles V2 Engine, Tactical Profiles & Backtest)
+
+**Completed:** `2026-12-19` — Scope strictly limited to **Slice 2** (zero frontend UI edits, zero GitHub Actions workflow/cron changes, zero Supabase writes or DDL execution).
+
+### Files Created / Modified
+- [20261219170000_spec010_slice2_v2_model.sql](file:///d:/Projects/Football-Data-Visualizer/supabase/migrations/20261219170000_spec010_slice2_v2_model.sql) — **Reviewable, unexecuted** additive, idempotent migration:
+  - `public.team_tactical_profiles_v2`: adds `team_id`, `xg_matches_played`, `csv_matches_played`, the 5 contract-verified 0–100 pillars (`idx_attacking_threat`, `idx_finishing_accuracy`, `idx_territorial_pressure`, `idx_defensive_solidity`, `idx_discipline`), defensive clash counterparts (`idx_shot_suppression`, `idx_territory_resistance`), `dc_attack`, `dc_defense`, `form_score`, `floor`, `ceiling`, `chaos_index`, verified per-90 raw rates, `archetype`, `model_version`, `data_as_of`, and NULL-safe bounds CHECKs.
+  - `public.match_predictions_v2`: adds `model_version`, `season`, `home_team_id`, `away_team_id`, `lambda_home`, `lambda_away`, `rho_param`, `home_form`, `away_form`, `home_rest_days`, `away_rest_days`, `home_fatigued`, `away_fatigued`, `rest_scope` (`PL_CL` / `PL_ONLY`), `rest_mod_home_atk`, `rest_mod_away_atk`, `home_avail_share`, `away_avail_share`, `avail_mod_home_atk`, `avail_mod_away_atk`, 4 directional clash deltas (`clash_chance_delta`, `clash_finish_delta`, `clash_territory_delta`, `clash_discipline_delta`), `is_cold_start`, `generated_at`, and output bounds CHECKs.
+- [dixon_coles_v2.py](file:///d:/Projects/Football-Data-Visualizer/scripts/dixon_coles_v2.py) — Shared pure-NumPy **Dixon-Coles V2 engine (`v2.2-dc-free`)** with exact active-set non-negative OLS shot-to-goal proxy, regime-aware target blending (`Live Full`, `CSV Lag`, `History`), time-decayed ridge quasi-Poisson damped Newton-Raphson MLE, 1D `rho` MLE on actual integer goals, bounded PL+CL rest and availability modifiers, exact `0..8` scoreline matrix summing to `1.0000`, and 4 honest directional clash deltas. Zero `scipy` dependency, zero `match_market_odds` access.
+- [compute_tactical_profiles_v2.py](file:///d:/Projects/Football-Data-Visualizer/scripts/compute_tactical_profiles_v2.py) — Rewritten to compute all redesigned pillars strictly from `public.match_raw_stats` (+ `public.teams` for `is_promoted`) with honest `xg_matches_played` / `csv_matches_played` denominators, 15th/85th percentile real-variance `floor`/`ceiling`, real-variance `chaos_index`, deterministic honest `archetype`, and `--dry-run`.
+- [sync_upcoming_predictions_v2.py](file:///d:/Projects/Football-Data-Visualizer/scripts/sync_upcoming_predictions_v2.py) — Rewritten to run `v2.2-dc-free` with `2526_E0.csv` warm-start + live `2026/2027` `match_raw_stats`, `all_fixtures_schedule` (`PL_CL` rest days), and `team_availability_snapshots`, preserving locked finished/in-play rows, zero `match_market_odds` access, zero flat/synthetic fallbacks, and `--dry-run`.
+- [backtest_v2.py](file:///d:/Projects/Football-Data-Visualizer/scripts/backtest_v2.py) — Leak-free walk-forward evaluator for Track 1 (`2324`–`2526`, 1,140 matches) and Track 2 (`2627`, 150 finished matches) with offline-only de-vigged closing odds benchmark (`AvgCH/D/A`), 10-bin calibration / ECE, outcome bias, promoted-club cold-start slice, and CSV-lag stress test.
+
+### Walk-Forward Backtest Metrics vs. De-Vigged Closing Market (`AvgCH/D/A`)
+
+**Locked Track 1 Hyperparameters** *(tuned strictly on `2324` GW20 – `2425` GW38, `N=570`, tune RPS `0.1926`)*: `xi = 0.0025`, `tau2 = 4.0`, `w_g_hist = 0.65`.
+
+#### Track 1 — Untouched 2025/26 Holdout (`N = 380`)
+| Model | N | RPS | Brier | LogLoss | ECE | BiasH | BiasD | BiasA |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `B0` Naive Base-Rate | 380 | 0.2280 | 0.6562 | 1.0843 | 0.0261 | +0.0105 | -0.0391 | +0.0286 |
+| `M1` DC Goals-Only | 380 | 0.2092 | 0.6174 | 1.0285 | 0.0221 | -0.0075 | -0.0237 | +0.0312 |
+| `M2` DC Goals + Shots/SOT | 380 | **0.2079** | **0.6146** | **1.0247** | **0.0242** | -0.0082 | -0.0230 | +0.0312 |
+| `M_mkt` De-Vigged `AvgC` | 380 | 0.2045 | 0.6077 | 1.0118 | 0.0239 | +0.0053 | -0.0253 | +0.0200 |
+
+- **Promoted-Club Cold-Start Slice (`GW1–GW10`, `2425+2526`, `N = 55`):** Promoted prior `(-0.18, +0.18)` beat unregularized `(0, 0)` on every scoring rule: RPS **`0.1816`** vs `0.1861` (`-0.0045`), Brier `0.5452` vs `0.5546`, LogLoss `0.9244` vs `0.9415`.
+- **Track 1 Calibration (`M2`, `ECE = 0.0242 < 0.035`):** `[0.2, 0.3)` n=512 (0.2537 vs 0.2676), `[0.3, 0.4)` n=224 (0.3475 vs 0.3393), `[0.4, 0.5)` n=158 (0.4470 vs 0.3924), `[0.5, 0.6)` n=100 (0.5417 vs 0.5900), `[0.6, 0.7)` n=37 (0.6273 vs 0.6216).
+
+#### Track 2 — 2026/27 Live-Contract Uplift (`N = 150` Full / `N = 100` GW6–GW15, `delta_avail = 0`)
+| Model | N | RPS | Brier | LogLoss | ECE | BiasH | BiasD | BiasA |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `B0` Naive Base-Rate | 150 | 0.2233 | 0.6575 | 1.0856 | 0.0237 | +0.0044 | -0.0244 | +0.0200 |
+| `M1` DC Goals-Only | 150 | 0.2051 | 0.6161 | 1.0274 | 0.0373 | +0.0086 | -0.0299 | +0.0213 |
+| `M2` DC Goals + Shots/SOT | 150 | 0.2069 | 0.6205 | 1.0333 | 0.0222 | +0.0003 | -0.0282 | +0.0278 |
+| `M3` + FPL `xG`/`xGA` | 150 | 0.2069 | 0.6226 | 1.0354 | 0.0312 | +0.0000 | -0.0299 | +0.0299 |
+| `M4` Full (`M3` + PL/CL Rest) | 150 | **0.2070** | **0.6227** | **1.0357** | **0.0255** | -0.0012 | -0.0289 | +0.0301 |
+| `M4` CSV-Lag Masked Stress | 150 | 0.2069 | 0.6226 | 1.0356 | 0.0233 | -0.0012 | -0.0289 | +0.0301 |
+| `M_mkt` De-Vigged `AvgC` | 150 | 0.2081 | 0.6264 | 1.0417 | 0.0289 | +0.0095 | -0.0544 | +0.0450 |
+
+- **Post-Cold-Start (`GW6–GW15`, `N = 100`):** `M3` RPS `0.2091` (improves over `M2` `0.2099`, `ECE = 0.0191`), `M4` RPS `0.2095` (`ECE = 0.0325`) vs `M_mkt` `0.2090`.
+- **CSV-Lag Stress Test:** Zero exceptions, RPS drift **`0.000042`** (target `< 0.001000` — **PASS**).
+
+### Dry-Run Verification (Zero Supabase Writes)
+- **`compute_tactical_profiles_v2.py --dry-run`:** Exit `0`, `20/20` clubs from `300` `match_raw_stats` rows (`xg_matches_played = 15`, `csv_matches_played = 15` across all 20 clubs), all pillars within `[0, 100]` and `50 <= floor <= ceiling <= 100`.
+- **`sync_upcoming_predictions_v2.py --dry-run`:** Exit `0`, `530` training matches (`380` warm-start `2526` + `150` live `2627`), `mu = 0.2348`, `eta_h = 0.1966`, `rho = -0.1145`, **`converged = True`**, `230` upcoming predictions generated (`rest_scope = PL_CL`).
+
+#### Sample Upcoming GW16 Predictions (`v2.2-dc-free`, `--dry-run`)
+| Fixture | P(H)% | P(D)% | P(A)% | Proj xG | Rest (PL/CL) | Avail% | TacΔ | Form | Chaos |
+| :--- | ---: | ---: | ---: | :---: | :---: | :---: | ---: | :---: | ---: |
+| Brentford FC vs Newcastle United FC | 48.0 | 26.2 | 25.7 | 1.73–1.22 | 6.9d / 6.9d | 84 / 92 | +14.5 | 55 / 55 | 56.7 |
+| Leeds United FC vs Fulham FC | 46.0 | 29.7 | 24.3 | 1.42–0.97 | 7.0d / 7.0d | 93 / 77 | +12.2 | 57 / 44 | 35.7 |
+| Manchester City FC vs Hull City AFC | 60.3 | 23.5 | 16.2 | 1.98–0.94 | 6.9d / 4.8d | 99 / 78 | +49.4 | 54 / 57 | 33.1 |
+| AFC Bournemouth vs Coventry City FC | 63.4 | 21.4 | 15.2 | 2.21–1.02 | 6.0d / 5.9d | 100 / 97 | +46.2 | 52 / 38 | 62.3 |
+| Liverpool FC vs Tottenham Hotspur FC | 47.9 | 27.9 | 24.2 | 1.58–1.06 | 7.1d / 4.9d | 91 / 94 | +6.3 | 57 / 56 | 56.9 |
+| Brighton & Hove Albion FC vs Ipswich Town FC | 66.5 | 20.5 | 12.9 | 2.25–0.92 | 7.0d / 8.0d | 91 / 93 | +60.7 | 55 / 30 | 59.8 |
+| Nottingham Forest FC vs Everton FC | 45.7 | 28.0 | 26.3 | 1.55–1.13 | 7.0d / 7.0d | 82 / 99 | +9.1 | 50 / 41 | 37.7 |
+| Sunderland AFC vs Crystal Palace FC | 46.2 | 27.2 | 26.6 | 1.63–1.19 | 7.0d / 6.8d | 80 / 89 | +16.3 | 47 / 38 | 54.1 |
+| Arsenal FC vs Manchester United FC | 61.2 | 22.1 | 16.7 | 2.15–1.06 | 7.1d / 6.9d | 96 / 89 | +37.3 | 64 / 40 | 56.0 |
+| Chelsea FC vs Aston Villa FC | 42.2 | 25.3 | 32.6 | 1.75–1.52 | 9.1d / 8.2d | 93 / 89 | +2.8 | 49 / 63 | 73.1 |
+
+### Guardrails & Next Step
+- **Untouched:** `.github/workflows/sync.yml`, `services/sync-worker/`, `dev.*`, frontend UI components, and Supabase schema/rows (Slice 2 migration **not** executed).
+- **Next Manual Step:** Review and execute [20261219170000_spec010_slice2_v2_model.sql](file:///d:/Projects/Football-Data-Visualizer/supabase/migrations/20261219170000_spec010_slice2_v2_model.sql) in the Supabase SQL Editor, then run `compute_tactical_profiles_v2.py` and `sync_upcoming_predictions_v2.py` without `--dry-run` before starting Slice 3 (UI & Workflow Cutover).
+
 
 
 
