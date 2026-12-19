@@ -11,3 +11,4 @@ yarn-error.log*
 __pycache__/
 *.tsbuildinfo
 data/fbref_cache/
+data/football_data_uk/
