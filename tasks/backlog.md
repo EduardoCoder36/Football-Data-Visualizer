@@ -2,14 +2,12 @@
 
 ## In Progress
 
-## QA / Review
-- [011-phase1-data-integrity-cleanup](specs/011-phase1-data-integrity-cleanup.md) — Disable polluting workflows, quarantine 9 broken/dead scripts, remove silent fake-data fallbacks, draft SQL purge script, and add honest empty states for affected UI surfaces
-
 ## Up Next
 - [005-automated-player-stats-sync](specs/005-automated-player-stats-sync.md) — Automate nightly post-matchday player stats sync (FPL + Understat + API-Football) to `dev` schema with partial-update resilience and error alerting
 - [010-prediction-model-v2-understat-replacement](specs/010-prediction-model-v2-understat-replacement.md) — Replace broken Understat V2 pipeline with hybrid API-Football + football-data.org + player-ratings model (Form, Floor/Ceiling, 3 Tactical Clashes, Home & <5d Fatigue modifiers), hard-fail data gates, and GitHub Issue failure alerts
 
 ## Completed
+- [011-phase1-data-integrity-cleanup](done/011-phase1-data-integrity-cleanup.md) — Disable polluting workflows, quarantine 9 broken/dead scripts, remove silent fake-data fallbacks, draft SQL purge script, and add honest empty states for affected UI surfaces
 - [009-match-telemetry-cards](done/009-match-telemetry-cards.md) — Add telemetry-style Match Cards (6 KPIs + 4 Recharts charts), a `/matches` Gameweek Explorer with expandable cards & metrics table, and a featured card on the Home page
 - [008-dynamic-floor-ceiling-ratings](done/008-dynamic-floor-ceiling-ratings.md) — Replace hardcoded floor/ceiling anchors with dynamic stats-driven ratings (50–100 scale, 50–70 promoted default) fed into V2 predictions
 - [007-navigation-alignment-and-prediction-scroller](done/007-navigation-alignment-and-prediction-scroller.md) — Unify page navigation into SiteHeader (with Home button), remove redundant in-page nav bars (except player profiles), discontinue Legacy V1 access, and auto-center the current week in the V2 matchweek scroller
