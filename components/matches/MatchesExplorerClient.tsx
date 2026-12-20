@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import GenericTeamCrest from '@/components/analytics/GenericTeamCrest';
-import { MatchTelemetryCard } from '@/components/matches/MatchTelemetryCard';
+import { MatchweekScroller } from '@/components/matches/MatchweekScroller';
+import { PostMatchCard } from '@/components/matches/PostMatchCard';
+import { PreMatchCard } from '@/components/matches/PreMatchCard';
 import { MatchMetricsTable } from '@/components/matches/MatchMetricsTable';
 import { MatchesExplorerPayload, MatchTelemetryData } from '@/lib/queries/matches';
 
@@ -47,31 +49,6 @@ export const MatchesExplorerClient: React.FC<MatchesExplorerClientProps> = ({
   const [selectedMatchday, setSelectedMatchday] = useState<number>(defaultMatchday);
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [userInteracted, setUserInteracted] = useState(false);
-
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const pillRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
-
-  // Auto-center selected gameweek pill in the horizontal scroller
-  useEffect(() => {
-    const container = scrollerRef.current;
-    const pill = pillRefs.current.get(Number(selectedMatchday));
-    if (!container || !pill) return;
-
-    const containerRect = container.getBoundingClientRect();
-    const pillRect = pill.getBoundingClientRect();
-    const rawTargetLeft =
-      container.scrollLeft +
-      (pillRect.left - containerRect.left) -
-      container.clientWidth / 2 +
-      pillRect.width / 2;
-    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
-    const targetLeft = Math.max(0, Math.min(maxScrollLeft, rawTargetLeft));
-
-    container.scrollTo({
-      left: targetLeft,
-      behavior: userInteracted ? 'smooth' : 'auto',
-    });
-  }, [selectedMatchday, availableMatchdays, userInteracted]);
 
   const gameweekMatches = useMemo(() => {
     return matches.filter((m) => Number(m.matchday) === Number(selectedMatchday));
@@ -137,49 +114,13 @@ export const MatchesExplorerClient: React.FC<MatchesExplorerClientProps> = ({
           </div>
         </div>
 
-        <div
-          ref={scrollerRef}
-          className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-800"
-        >
-          {availableMatchdays.map((gw) => {
-            const isSelected = Number(selectedMatchday) === Number(gw);
-            const isActiveDefault = Number(gw) === Number(defaultMatchday);
-
-            return (
-              <button
-                key={gw}
-                ref={(el) => {
-                  if (el) {
-                    pillRefs.current.set(Number(gw), el);
-                  } else {
-                    pillRefs.current.delete(Number(gw));
-                  }
-                }}
-                type="button"
-                onClick={() => handleSelectMatchday(gw)}
-                aria-pressed={isSelected}
-                className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all ${
-                  isSelected
-                    ? 'bg-brand-green-day text-white shadow-md shadow-brand-green-day/20 dark:bg-emerald-500 dark:text-neutral-950'
-                    : isActiveDefault
-                      ? 'border border-brand-green-day/60 bg-white text-brand-green-day hover:bg-emerald-50 dark:border-emerald-500/50 dark:bg-brand-stadium dark:text-emerald-300 dark:hover:bg-slate-800'
-                      : 'border border-slate-300/80 bg-slate-50/90 text-slate-700 hover:bg-white hover:text-slate-950 dark:border-slate-800 dark:bg-brand-stadium/60 dark:text-slate-300 dark:hover:bg-brand-stadium dark:hover:text-white'
-                }`}
-              >
-                <span>GW {gw}</span>
-                {isActiveDefault && (
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isSelected
-                        ? 'bg-white dark:bg-neutral-950'
-                        : 'bg-brand-green-day dark:bg-emerald-400'
-                    }`}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <MatchweekScroller
+          availableMatchdays={availableMatchdays}
+          selectedMatchday={selectedMatchday}
+          onSelectMatchday={handleSelectMatchday}
+          activeMatchday={defaultMatchday}
+          userInteracted={userInteracted}
+        />
       </section>
 
       {/* Fixture Accordion List */}
@@ -191,10 +132,11 @@ export const MatchesExplorerClient: React.FC<MatchesExplorerClientProps> = ({
         <div className="space-y-3">
           {gameweekMatches.map((match) => {
             const isExpanded = expandedIds.has(match.id);
+            const isFinished = match.status === 'FINISHED';
             const isPlayed =
               match.home_score !== null &&
               match.away_score !== null &&
-              (match.status === 'FINISHED' ||
+              (isFinished ||
                 match.status === 'LIVE' ||
                 match.status === 'IN_PLAY' ||
                 match.status === 'PAUSED');
@@ -283,11 +225,17 @@ export const MatchesExplorerClient: React.FC<MatchesExplorerClientProps> = ({
                   </div>
                 </button>
 
-                {/* Expanded Inline Telemetry Card + Detailed Metrics Table */}
+                {/* Expanded Inline Card: Post-Match Recap OR Pre-Match Context + 11-row Table */}
                 {isExpanded && (
                   <div className="space-y-4 border-t border-slate-200/90 bg-slate-100/60 p-4 sm:p-5 dark:border-slate-800/80 dark:bg-brand-black/60">
-                    <MatchTelemetryCard match={match} />
-                    <MatchMetricsTable match={match} />
+                    {isFinished ? (
+                      <PostMatchCard match={match} />
+                    ) : (
+                      <>
+                        <PreMatchCard match={match} />
+                        <MatchMetricsTable match={match} />
+                      </>
+                    )}
                   </div>
                 )}
               </div>

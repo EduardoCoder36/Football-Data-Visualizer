@@ -5,18 +5,27 @@ export interface MatchMetricsTableProps {
   match: MatchTelemetryData;
 }
 
+type CompareMode = 'higher' | 'lower' | 'neutral';
+type CellTone = 'green' | 'red' | 'amber' | 'neutral';
+
+interface ComparisonRow {
+  label: string;
+  subtitle?: string;
+  homeDisplay: string;
+  awayDisplay: string;
+  homeNum: number | null;
+  awayNum: number | null;
+  mode: CompareMode;
+  isSummary?: boolean;
+}
+
 function fmt(val: string | number | null | undefined, digits = 1): string {
   if (val === null || val === undefined || val === '') return '—';
   if (typeof val === 'number') {
     if (Number.isNaN(val)) return '—';
-    return Number.isInteger(val) && digits === 0 ? String(val) : val.toFixed(digits);
+    return digits === 0 ? String(Math.round(val)) : val.toFixed(digits);
   }
   return String(val);
-}
-
-function fmtSignedDelta(val: number | null | undefined): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return '—';
-  return val > 0 ? `+${val}` : String(val);
 }
 
 function fmtPct(share: number | null | undefined): string {
@@ -24,187 +33,191 @@ function fmtPct(share: number | null | undefined): string {
   return `${Math.round(share * 100)}%`;
 }
 
+function resolveTones(
+  homeNum: number | null,
+  awayNum: number | null,
+  mode: CompareMode
+): { homeTone: CellTone; awayTone: CellTone } {
+  if (mode === 'neutral' || homeNum === null || awayNum === null) {
+    return { homeTone: 'neutral', awayTone: 'neutral' };
+  }
+  if (Math.abs(homeNum - awayNum) < 1e-9) {
+    return { homeTone: 'amber', awayTone: 'amber' };
+  }
+  const homeHigher = homeNum > awayNum;
+  if (mode === 'higher') {
+    return homeHigher
+      ? { homeTone: 'green', awayTone: 'red' }
+      : { homeTone: 'red', awayTone: 'green' };
+  }
+  // mode === 'lower' (inverted)
+  return homeHigher
+    ? { homeTone: 'red', awayTone: 'green' }
+    : { homeTone: 'green', awayTone: 'red' };
+}
+
+function getToneClasses(tone: CellTone): string {
+  switch (tone) {
+    case 'green':
+      return 'bg-emerald-50/90 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200';
+    case 'red':
+      return 'bg-rose-50/90 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200';
+    case 'amber':
+      return 'bg-amber-50/90 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200';
+    default:
+      return 'text-slate-900 dark:text-slate-100';
+  }
+}
+
 export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) => {
   const hTac = match.home.tactical;
   const aTac = match.away.tactical;
-  const hTraj = match.home.trajectoryAtMatchday;
-  const aTraj = match.away.trajectoryAtMatchday;
+  const hTraj = match.home.trajectoryAtMatchday ?? match.home.latestTrajectory;
+  const aTraj = match.away.trajectoryAtMatchday ?? match.away.latestTrajectory;
   const hAvail = match.home.availability;
   const aAvail = match.away.availability;
   const pred = match.predictionV2;
-  const hasTacticalData = Boolean(hTac || aTac);
 
-  const homePaceDelta =
-    hTraj && hTraj.baseline_points !== null
-      ? hTraj.cumulative_points - hTraj.baseline_points
-      : null;
-  const awayPaceDelta =
-    aTraj && aTraj.baseline_points !== null
-      ? aTraj.cumulative_points - aTraj.baseline_points
-      : null;
-
-  const restScopeLabel =
+  const restScopeTag =
     pred?.rest_scope === 'PL_CL'
-      ? 'Rest Days (PL/CL)'
+      ? 'PL/CL'
       : pred?.rest_scope === 'PL_ONLY'
-        ? 'Rest Days (PL)'
-        : 'Rest Days (PL/CL)';
+        ? 'PL only'
+        : undefined;
 
-  const rows: { label: string; homeVal: string; awayVal: string }[] = [
+  const drawPctText =
+    pred !== null && !Number.isNaN(pred.prob_draw)
+      ? `Draw ${Math.round(pred.prob_draw * 100)}%`
+      : undefined;
+
+  const rows: ComparisonRow[] = [
     {
-      label: 'Season Points (Cum.)',
-      homeVal: fmt(hTraj?.cumulative_points, 0),
-      awayVal: fmt(aTraj?.cumulative_points, 0),
+      label: 'Season Points',
+      homeDisplay: fmt(hTraj?.cumulative_points, 0),
+      awayDisplay: fmt(aTraj?.cumulative_points, 0),
+      homeNum: hTraj?.cumulative_points ?? null,
+      awayNum: aTraj?.cumulative_points ?? null,
+      mode: 'higher',
     },
     {
-      label: 'Season GF / GA',
-      homeVal:
-        hTraj !== null
-          ? `${fmt(hTraj.cumulative_goals_for, 0)} / ${fmt(hTraj.cumulative_goals_against, 0)}`
-          : '—',
-      awayVal:
-        aTraj !== null
-          ? `${fmt(aTraj.cumulative_goals_for, 0)} / ${fmt(aTraj.cumulative_goals_against, 0)}`
-          : '—',
+      label: 'Goals Scored',
+      homeDisplay: fmt(hTraj?.cumulative_goals_for, 0),
+      awayDisplay: fmt(aTraj?.cumulative_goals_for, 0),
+      homeNum: hTraj?.cumulative_goals_for ?? null,
+      awayNum: aTraj?.cumulative_goals_for ?? null,
+      mode: 'higher',
     },
     {
-      label: 'Pace Delta vs Baseline',
-      homeVal: fmtSignedDelta(homePaceDelta),
-      awayVal: fmtSignedDelta(awayPaceDelta),
+      label: 'xG',
+      homeDisplay: fmt(match.home.seasonXgTotals.xg_total, 2),
+      awayDisplay: fmt(match.away.seasonXgTotals.xg_total, 2),
+      homeNum: match.home.seasonXgTotals.xg_total,
+      awayNum: match.away.seasonXgTotals.xg_total,
+      mode: 'higher',
     },
     {
-      label: 'Prior-Season Fixture Score',
-      homeVal: fmt(match.prior_home_score, 0),
-      awayVal: fmt(match.prior_away_score, 0),
+      label: 'Goals Conceded',
+      homeDisplay: fmt(hTraj?.cumulative_goals_against, 0),
+      awayDisplay: fmt(aTraj?.cumulative_goals_against, 0),
+      homeNum: hTraj?.cumulative_goals_against ?? null,
+      awayNum: aTraj?.cumulative_goals_against ?? null,
+      mode: 'lower',
     },
     {
-      label: 'Dixon-Coles Win Probability',
-      homeVal: pred ? `${Math.round(pred.prob_home * 100)}%` : '—',
-      awayVal: pred ? `${Math.round(pred.prob_away * 100)}%` : '—',
-    },
-    {
-      label: 'Projected xG (λ)',
-      homeVal: fmt(pred?.lambda_home, 2),
-      awayVal: fmt(pred?.lambda_away, 2),
-    },
-    {
-      label: 'Form Score (0–100)',
-      homeVal: fmt(pred?.home_form ?? hTac?.form_score, 1),
-      awayVal: fmt(pred?.away_form ?? aTac?.form_score, 1),
-    },
-    {
-      label: 'Quality Floor / Ceiling',
-      homeVal:
-        hTac?.floor !== null &&
-        hTac?.floor !== undefined &&
-        hTac?.ceiling !== null &&
-        hTac?.ceiling !== undefined
-          ? `${fmt(hTac.floor, 1)} – ${fmt(hTac.ceiling, 1)}`
-          : '—',
-      awayVal:
-        aTac?.floor !== null &&
-        aTac?.floor !== undefined &&
-        aTac?.ceiling !== null &&
-        aTac?.ceiling !== undefined
-          ? `${fmt(aTac.floor, 1)} – ${fmt(aTac.ceiling, 1)}`
-          : '—',
+      label: 'xGA',
+      homeDisplay: fmt(match.home.seasonXgTotals.xga_total, 2),
+      awayDisplay: fmt(match.away.seasonXgTotals.xga_total, 2),
+      homeNum: match.home.seasonXgTotals.xga_total,
+      awayNum: match.away.seasonXgTotals.xga_total,
+      mode: 'lower',
     },
     {
       label: 'Tactical Archetype',
-      homeVal: fmt(hTac?.archetype),
-      awayVal: fmt(aTac?.archetype),
+      homeDisplay: fmt(hTac?.archetype),
+      awayDisplay: fmt(aTac?.archetype),
+      homeNum: null,
+      awayNum: null,
+      mode: 'neutral',
     },
     {
-      label: 'Matches Played (xG / CSV)',
-      homeVal:
-        hTac?.xg_matches_played !== null && hTac?.csv_matches_played !== null
-          ? `${fmt(hTac?.xg_matches_played, 0)} / ${fmt(hTac?.csv_matches_played, 0)}`
-          : fmt(hTac?.matches_played, 0),
-      awayVal:
-        aTac?.xg_matches_played !== null && aTac?.csv_matches_played !== null
-          ? `${fmt(aTac?.xg_matches_played, 0)} / ${fmt(aTac?.csv_matches_played, 0)}`
-          : fmt(aTac?.matches_played, 0),
+      label: 'Corners per 90',
+      homeDisplay: fmt(hTac?.corners_p90, 1),
+      awayDisplay: fmt(aTac?.corners_p90, 1),
+      homeNum: hTac?.corners_p90 ?? null,
+      awayNum: aTac?.corners_p90 ?? null,
+      mode: 'higher',
     },
     {
-      label: 'xG /90 | xGA /90',
-      homeVal:
-        hTac?.xg_p90 !== null || hTac?.xga_p90 !== null
-          ? `${fmt(hTac?.xg_p90, 2)} | ${fmt(hTac?.xga_p90, 2)}`
-          : '—',
-      awayVal:
-        aTac?.xg_p90 !== null || aTac?.xga_p90 !== null
-          ? `${fmt(aTac?.xg_p90, 2)} | ${fmt(aTac?.xga_p90, 2)}`
-          : '—',
+      label: 'Fouls per 90',
+      homeDisplay: fmt(hTac?.fouls_p90, 1),
+      awayDisplay: fmt(aTac?.fouls_p90, 1),
+      homeNum: hTac?.fouls_p90 ?? null,
+      awayNum: aTac?.fouls_p90 ?? null,
+      mode: 'lower',
     },
     {
-      label: 'Shots /90 | SOT /90',
-      homeVal:
-        hTac?.shots_p90 !== null || hTac?.sot_p90 !== null
-          ? `${fmt(hTac?.shots_p90, 1)} | ${fmt(hTac?.sot_p90, 1)}`
-          : '—',
-      awayVal:
-        aTac?.shots_p90 !== null || aTac?.sot_p90 !== null
-          ? `${fmt(aTac?.shots_p90, 1)} | ${fmt(aTac?.sot_p90, 1)}`
-          : '—',
-    },
-    {
-      label: 'Corners /90 | Saves /90',
-      homeVal:
-        hTac?.corners_p90 !== null || hTac?.saves_p90 !== null
-          ? `${fmt(hTac?.corners_p90, 1)} | ${fmt(hTac?.saves_p90, 1)}`
-          : '—',
-      awayVal:
-        aTac?.corners_p90 !== null || aTac?.saves_p90 !== null
-          ? `${fmt(aTac?.corners_p90, 1)} | ${fmt(aTac?.saves_p90, 1)}`
-          : '—',
-    },
-    {
-      label: 'Fouls /90 | Yellows /90',
-      homeVal:
-        hTac?.fouls_p90 !== null || hTac?.yellows_p90 !== null
-          ? `${fmt(hTac?.fouls_p90, 1)} | ${fmt(hTac?.yellows_p90, 2)}`
-          : '—',
-      awayVal:
-        aTac?.fouls_p90 !== null || aTac?.yellows_p90 !== null
-          ? `${fmt(aTac?.fouls_p90, 1)} | ${fmt(aTac?.yellows_p90, 2)}`
-          : '—',
-    },
-    {
-      label: restScopeLabel,
-      homeVal:
+      label: 'Rest Days',
+      subtitle: restScopeTag,
+      homeDisplay:
         pred?.home_rest_days !== null && pred?.home_rest_days !== undefined
           ? `${pred.home_rest_days.toFixed(1)}d${pred.home_fatigued ? ' (Short)' : ''}`
           : '—',
-      awayVal:
+      awayDisplay:
         pred?.away_rest_days !== null && pred?.away_rest_days !== undefined
           ? `${pred.away_rest_days.toFixed(1)}d${pred.away_fatigued ? ' (Short)' : ''}`
           : '—',
+      homeNum: pred?.home_rest_days ?? null,
+      awayNum: pred?.away_rest_days ?? null,
+      mode: 'higher',
     },
     {
       label: 'Squad Availability',
-      homeVal:
+      homeDisplay:
         hAvail.available_minutes_share !== null
           ? `${fmtPct(hAvail.available_minutes_share)} (${fmt(hAvail.unavailable_players, 0)} out)`
           : '—',
-      awayVal:
+      awayDisplay:
         aAvail.available_minutes_share !== null
           ? `${fmtPct(aAvail.available_minutes_share)} (${fmt(aAvail.unavailable_players, 0)} out)`
           : '—',
+      homeNum: hAvail.available_minutes_share,
+      awayNum: aAvail.available_minutes_share,
+      mode: 'higher',
+    },
+    {
+      label: 'Win Probability',
+      subtitle: drawPctText,
+      homeDisplay: pred ? `${Math.round(pred.prob_home * 100)}%` : '—',
+      awayDisplay: pred ? `${Math.round(pred.prob_away * 100)}%` : '—',
+      homeNum: pred ? Math.round(pred.prob_home * 100) : null,
+      awayNum: pred ? Math.round(pred.prob_away * 100) : null,
+      mode: 'higher',
+      isSummary: true,
     },
   ];
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-300/80 bg-white/95 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-brand-black/85 dark:shadow-none">
+    <div className="overflow-hidden rounded-2xl border border-slate-300/80 bg-white/95 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-brand-black/90 dark:shadow-none">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2.5 dark:border-slate-800 dark:bg-brand-stadium/70">
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-          Detailed Match &amp; Club Metrics
+          Head-to-Head Comparison
         </h4>
-        {!hasTacticalData && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300/80 bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
-            Club profile metrics pending
+        <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+            Edge
           </span>
-        )}
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400" />
+            Level
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-rose-600 dark:bg-rose-400" />
+            Behind
+          </span>
+        </div>
       </div>
+
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
@@ -219,22 +232,45 @@ export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) =
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
-            {rows.map((r) => (
-              <tr
-                key={r.label}
-                className="transition-colors hover:bg-slate-50/80 dark:hover:bg-brand-stadium/40"
-              >
-                <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300">
-                  {r.label}
-                </td>
-                <td className="px-4 py-2 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                  {r.homeVal}
-                </td>
-                <td className="px-4 py-2 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                  {r.awayVal}
-                </td>
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const { homeTone, awayTone } = resolveTones(r.homeNum, r.awayNum, r.mode);
+
+              return (
+                <tr
+                  key={r.label}
+                  className={
+                    r.isSummary
+                      ? 'border-t-2 border-slate-300 dark:border-slate-700 font-bold'
+                      : 'transition-colors hover:bg-slate-50/60 dark:hover:bg-brand-stadium/30'
+                  }
+                >
+                  <td className="px-4 py-2.5 font-medium text-slate-800 dark:text-slate-200">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={r.isSummary ? 'font-bold' : ''}>{r.label}</span>
+                      {r.subtitle && (
+                        <span className="rounded-full border border-slate-300/80 bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {r.subtitle}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td
+                    className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums transition-colors ${getToneClasses(
+                      homeTone
+                    )}`}
+                  >
+                    {r.homeDisplay}
+                  </td>
+                  <td
+                    className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums transition-colors ${getToneClasses(
+                      awayTone
+                    )}`}
+                  >
+                    {r.awayDisplay}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

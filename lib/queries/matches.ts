@@ -104,6 +104,81 @@ interface RawAvailabilitySnapshotRow {
   synced_at: string;
 }
 
+interface RawMatchStatsRow {
+  fixture_id: number;
+  team_id: number;
+  opponent_team_id: number | null;
+  season: string;
+  match_date: string | null;
+  expected_goals: number | null;
+  expected_goals_conceded: number | null;
+  shots_total: number | null;
+  shots_on_target: number | null;
+  goalkeeper_saves: number | null;
+  corners: number | null;
+  fouls: number | null;
+  yellow_cards: number | null;
+  red_cards: number | null;
+}
+
+export interface MatchRawStatsSummary {
+  expected_goals: number | null;
+  expected_goals_conceded: number | null;
+  shots_total: number | null;
+  shots_on_target: number | null;
+  goalkeeper_saves: number | null;
+  corners: number | null;
+  fouls: number | null;
+  yellow_cards: number | null;
+  red_cards: number | null;
+}
+
+export interface LastFiveXgPoint {
+  fixture_id: number;
+  matchday: number;
+  opponent_tla: string;
+  venue: 'H' | 'A';
+  kickoff: string;
+  goals_for: number | null;
+  goals_against: number | null;
+  xg: number | null;
+  xga: number | null;
+}
+
+export interface LastTenCumulativePoint {
+  fixture_id: number;
+  matchday: number;
+  opponent_tla: string;
+  venue: 'H' | 'A';
+  kickoff: string;
+  cum_goals_for: number | null;
+  cum_xg: number | null;
+  cum_goals_against: number | null;
+  cum_xga: number | null;
+}
+
+export interface VenueSplitSummary {
+  venue: 'H' | 'A';
+  games_played: number;
+  points: number;
+  ppg: number | null;
+  goals_for: number;
+  goals_against: number;
+  xg_games: number;
+  xg_total: number | null;
+  xga_total: number | null;
+  xg_p90: number | null;
+  xga_p90: number | null;
+  goals_p90: number | null;
+  goals_against_p90: number | null;
+}
+
+export interface SeasonXgTotals {
+  games_with_xg: number;
+  xg_total: number | null;
+  xga_total: number | null;
+}
+
 export interface MatchTeamInfo {
   id: number;
   name: string;
@@ -198,6 +273,11 @@ export interface MatchTeamSnapshot {
     baseline_points: number | null;
   } | null;
   availability: MatchAvailabilitySummary;
+  rawStats: MatchRawStatsSummary | null;
+  seasonXgTotals: SeasonXgTotals;
+  lastFiveXg: LastFiveXgPoint[];
+  lastTenCumulative: LastTenCumulativePoint[];
+  venueSplit: VenueSplitSummary;
 }
 
 export interface MatchModelProbabilities {
@@ -332,10 +412,30 @@ const EMPTY_AVAILABILITY: MatchAvailabilitySummary = {
   synced_at: null,
 };
 
+function toRawStatsSummary(row: RawMatchStatsRow | undefined): MatchRawStatsSummary | null {
+  if (!row) return null;
+  return {
+    expected_goals: toNumOrNull(row.expected_goals),
+    expected_goals_conceded: toNumOrNull(row.expected_goals_conceded),
+    shots_total: toNumOrNull(row.shots_total),
+    shots_on_target: toNumOrNull(row.shots_on_target),
+    goalkeeper_saves: toNumOrNull(row.goalkeeper_saves),
+    corners: toNumOrNull(row.corners),
+    fouls: toNumOrNull(row.fouls),
+    yellow_cards: toNumOrNull(row.yellow_cards),
+    red_cards: toNumOrNull(row.red_cards),
+  };
+}
+
+function roundTo(val: number, digits = 2): number {
+  const factor = Math.pow(10, digits);
+  return Math.round(val * factor) / factor;
+}
+
 export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> {
   const { currentSeason } = await getSeasonPair(supabasePublic);
 
-  const [fixturesRes, teamsRes, trajectoriesRes, profilesV2Res, predsV2Res, availRes] =
+  const [fixturesRes, teamsRes, trajectoriesRes, profilesV2Res, predsV2Res, availRes, rawStatsRes] =
     await Promise.all([
       supabasePublic
         .from('fixtures')
@@ -370,6 +470,13 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         .eq('season', currentSeason)
         .order('synced_at', { ascending: false })
         .limit(100),
+      supabasePublic
+        .from('match_raw_stats')
+        .select(
+          'fixture_id, team_id, opponent_team_id, season, match_date, expected_goals, expected_goals_conceded, shots_total, shots_on_target, goalkeeper_saves, corners, fouls, yellow_cards, red_cards'
+        )
+        .eq('season', currentSeason)
+        .limit(1000),
     ]);
 
   const fixtures = (fixturesRes.data || []) as FixtureRow[];
@@ -378,6 +485,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
   const profilesV2 = (profilesV2Res.data || []) as RawTacticalProfileV2Row[];
   const predsV2 = (predsV2Res.data || []) as RawMatchPredictionV2Row[];
   const availRows = (availRes.data || []) as RawAvailabilitySnapshotRow[];
+  const rawStatsRows = (rawStatsRes.data || []) as RawMatchStatsRow[];
 
   const teamById = new Map<number, MatchTeamInfo>();
   teams.forEach((t) => {
@@ -436,6 +544,50 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     });
   });
 
+  // Index raw match stats by `${fixture_id}_${team_id}` and compute season xG/xGA totals per team
+  const rawStatsByKey = new Map<string, RawMatchStatsRow>();
+  const seasonXgByTeamId = new Map<number, { games: number; xg: number; xga: number; hasXg: boolean; hasXga: boolean }>();
+  rawStatsRows.forEach((row) => {
+    const fid = Number(row.fixture_id);
+    const tid = Number(row.team_id);
+    rawStatsByKey.set(`${fid}_${tid}`, row);
+
+    const xg = toNumOrNull(row.expected_goals);
+    const xga = toNumOrNull(row.expected_goals_conceded);
+    if (xg !== null || xga !== null) {
+      const curr = seasonXgByTeamId.get(tid) || { games: 0, xg: 0, xga: 0, hasXg: false, hasXga: false };
+      curr.games += 1;
+      if (xg !== null) {
+        curr.xg += xg;
+        curr.hasXg = true;
+      }
+      if (xga !== null) {
+        curr.xga += xga;
+        curr.hasXga = true;
+      }
+      seasonXgByTeamId.set(tid, curr);
+    }
+  });
+
+  // Pre-group finished fixtures sorted chronologically ascending by kickoff
+  const finishedByTeamId = new Map<number, Array<{ fixture: FixtureRow; kickoffMs: number }>>();
+  fixtures.forEach((fx) => {
+    if (fx.status !== 'FINISHED') return;
+    const ms = new Date(fx.kickoff).getTime();
+    if (Number.isNaN(ms)) return;
+
+    const homeList = finishedByTeamId.get(fx.home_team_id) || [];
+    homeList.push({ fixture: fx, kickoffMs: ms });
+    finishedByTeamId.set(fx.home_team_id, homeList);
+
+    const awayList = finishedByTeamId.get(fx.away_team_id) || [];
+    awayList.push({ fixture: fx, kickoffMs: ms });
+    finishedByTeamId.set(fx.away_team_id, awayList);
+  });
+  finishedByTeamId.forEach((list) => {
+    list.sort((a, b) => a.kickoffMs - b.kickoffMs);
+  });
+
   const makeTeamFallback = (id: number): MatchTeamInfo => ({
     id,
     name: `Club #${id}`,
@@ -444,6 +596,180 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     crest_url: null,
     is_promoted: false,
   });
+
+  const computeSeasonXgTotals = (
+    teamId: number,
+    tac: MatchTacticalMetrics | null
+  ): SeasonXgTotals => {
+    const agg = seasonXgByTeamId.get(teamId);
+    if (agg && agg.games > 0) {
+      return {
+        games_with_xg: agg.games,
+        xg_total: agg.hasXg ? roundTo(agg.xg, 2) : null,
+        xga_total: agg.hasXga ? roundTo(agg.xga, 2) : null,
+      };
+    }
+    const xgMatches = tac?.xg_matches_played ?? null;
+    if (xgMatches !== null && xgMatches > 0) {
+      return {
+        games_with_xg: xgMatches,
+        xg_total: tac?.xg_p90 !== null && tac?.xg_p90 !== undefined ? roundTo(tac.xg_p90 * xgMatches, 2) : null,
+        xga_total: tac?.xga_p90 !== null && tac?.xga_p90 !== undefined ? roundTo(tac.xga_p90 * xgMatches, 2) : null,
+      };
+    }
+    return { games_with_xg: 0, xg_total: null, xga_total: null };
+  };
+
+  const computeLastFiveXg = (teamId: number, cutoffMs: number): LastFiveXgPoint[] => {
+    const history = finishedByTeamId.get(teamId) || [];
+    const prior = Number.isNaN(cutoffMs)
+      ? history
+      : history.filter((item) => item.kickoffMs < cutoffMs);
+    return prior.slice(-5).map(({ fixture }) => {
+      const isHome = fixture.home_team_id === teamId;
+      const oppId = isHome ? fixture.away_team_id : fixture.home_team_id;
+      const oppTeam = teamById.get(oppId);
+      const raw = rawStatsByKey.get(`${fixture.id}_${teamId}`);
+      return {
+        fixture_id: fixture.id,
+        matchday: fixture.matchday,
+        opponent_tla: oppTeam?.tla || `C${oppId}`,
+        venue: isHome ? 'H' : 'A',
+        kickoff: fixture.kickoff,
+        goals_for: isHome ? fixture.home_score : fixture.away_score,
+        goals_against: isHome ? fixture.away_score : fixture.home_score,
+        xg: toNumOrNull(raw?.expected_goals),
+        xga: toNumOrNull(raw?.expected_goals_conceded),
+      };
+    });
+  };
+
+  const computeLastTenCumulative = (teamId: number, cutoffMs: number): LastTenCumulativePoint[] => {
+    const history = finishedByTeamId.get(teamId) || [];
+    const prior = Number.isNaN(cutoffMs)
+      ? history
+      : history.filter((item) => item.kickoffMs < cutoffMs);
+    const window = prior.slice(-10);
+
+    let cumGf = 0;
+    let cumXg = 0;
+    let cumGa = 0;
+    let cumXga = 0;
+    let hasGf = false;
+    let hasXg = false;
+    let hasGa = false;
+    let hasXga = false;
+
+    return window.map(({ fixture }) => {
+      const isHome = fixture.home_team_id === teamId;
+      const oppId = isHome ? fixture.away_team_id : fixture.home_team_id;
+      const oppTeam = teamById.get(oppId);
+      const raw = rawStatsByKey.get(`${fixture.id}_${teamId}`);
+
+      const gf = isHome ? fixture.home_score : fixture.away_score;
+      const ga = isHome ? fixture.away_score : fixture.home_score;
+      const xg = toNumOrNull(raw?.expected_goals);
+      const xga = toNumOrNull(raw?.expected_goals_conceded);
+
+      if (gf !== null && gf !== undefined) {
+        cumGf += gf;
+        hasGf = true;
+      }
+      if (ga !== null && ga !== undefined) {
+        cumGa += ga;
+        hasGa = true;
+      }
+      if (xg !== null) {
+        cumXg += xg;
+        hasXg = true;
+      }
+      if (xga !== null) {
+        cumXga += xga;
+        hasXga = true;
+      }
+
+      return {
+        fixture_id: fixture.id,
+        matchday: fixture.matchday,
+        opponent_tla: oppTeam?.tla || `C${oppId}`,
+        venue: isHome ? 'H' : 'A',
+        kickoff: fixture.kickoff,
+        cum_goals_for: hasGf ? cumGf : null,
+        cum_xg: hasXg ? roundTo(cumXg, 2) : null,
+        cum_goals_against: hasGa ? cumGa : null,
+        cum_xga: hasXga ? roundTo(cumXga, 2) : null,
+      };
+    });
+  };
+
+  const computeVenueSplit = (
+    teamId: number,
+    venue: 'H' | 'A',
+    cutoffMs: number
+  ): VenueSplitSummary => {
+    const history = finishedByTeamId.get(teamId) || [];
+    const priorVenue = history.filter(({ fixture, kickoffMs }) => {
+      if (!Number.isNaN(cutoffMs) && kickoffMs >= cutoffMs) return false;
+      return venue === 'H' ? fixture.home_team_id === teamId : fixture.away_team_id === teamId;
+    });
+
+    let games = 0;
+    let points = 0;
+    let gf = 0;
+    let ga = 0;
+    let xgGames = 0;
+    let xgCount = 0;
+    let xgaCount = 0;
+    let xgSum = 0;
+    let xgaSum = 0;
+    let hasXg = false;
+    let hasXga = false;
+
+    priorVenue.forEach(({ fixture }) => {
+      const teamScore = venue === 'H' ? fixture.home_score : fixture.away_score;
+      const oppScore = venue === 'H' ? fixture.away_score : fixture.home_score;
+      if (teamScore !== null && oppScore !== null) {
+        games += 1;
+        gf += teamScore;
+        ga += oppScore;
+        if (teamScore > oppScore) points += 3;
+        else if (teamScore === oppScore) points += 1;
+      }
+
+      const raw = rawStatsByKey.get(`${fixture.id}_${teamId}`);
+      const xg = toNumOrNull(raw?.expected_goals);
+      const xga = toNumOrNull(raw?.expected_goals_conceded);
+      if (xg !== null || xga !== null) {
+        xgGames += 1;
+        if (xg !== null) {
+          xgSum += xg;
+          xgCount += 1;
+          hasXg = true;
+        }
+        if (xga !== null) {
+          xgaSum += xga;
+          xgaCount += 1;
+          hasXga = true;
+        }
+      }
+    });
+
+    return {
+      venue,
+      games_played: games,
+      points,
+      ppg: games > 0 ? roundTo(points / games, 2) : null,
+      goals_for: gf,
+      goals_against: ga,
+      xg_games: xgGames,
+      xg_total: hasXg ? roundTo(xgSum, 2) : null,
+      xga_total: hasXga ? roundTo(xgaSum, 2) : null,
+      xg_p90: xgCount > 0 ? roundTo(xgSum / xgCount, 2) : null,
+      xga_p90: xgaCount > 0 ? roundTo(xgaSum / xgaCount, 2) : null,
+      goals_p90: games > 0 ? roundTo(gf / games, 2) : null,
+      goals_against_p90: games > 0 ? roundTo(ga / games, 2) : null,
+    };
+  };
 
   const matchTelemetry: MatchTelemetryData[] = fixtures.map((f) => {
     const homeTeam = teamById.get(f.home_team_id) || makeTeamFallback(f.home_team_id);
@@ -537,6 +863,8 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         }
       : null;
 
+    const kickoffMs = new Date(f.kickoff).getTime();
+
     return {
       id: f.id,
       season: f.season,
@@ -577,6 +905,11 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
             }
           : null,
         availability: availByTeamId.get(f.home_team_id) || EMPTY_AVAILABILITY,
+        rawStats: toRawStatsSummary(rawStatsByKey.get(`${f.id}_${f.home_team_id}`)),
+        seasonXgTotals: computeSeasonXgTotals(f.home_team_id, homeTac),
+        lastFiveXg: computeLastFiveXg(f.home_team_id, kickoffMs),
+        lastTenCumulative: computeLastTenCumulative(f.home_team_id, kickoffMs),
+        venueSplit: computeVenueSplit(f.home_team_id, 'H', kickoffMs),
       },
       away: {
         team: awayTeam,
@@ -605,6 +938,11 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
             }
           : null,
         availability: availByTeamId.get(f.away_team_id) || EMPTY_AVAILABILITY,
+        rawStats: toRawStatsSummary(rawStatsByKey.get(`${f.id}_${f.away_team_id}`)),
+        seasonXgTotals: computeSeasonXgTotals(f.away_team_id, awayTac),
+        lastFiveXg: computeLastFiveXg(f.away_team_id, kickoffMs),
+        lastTenCumulative: computeLastTenCumulative(f.away_team_id, kickoffMs),
+        venueSplit: computeVenueSplit(f.away_team_id, 'A', kickoffMs),
       },
       predictionV2,
       trajectorySeries,

@@ -8,6 +8,7 @@
 - [005-automated-player-stats-sync](specs/005-automated-player-stats-sync.md) — Automate nightly post-matchday player stats sync (FPL + Understat + API-Football) to `dev` schema with partial-update resilience and error alerting
 
 ## Completed
+- [014-matches-page-redesign](done/014-matches-page-redesign.md) — Redesign `/matches` with fan-friendly Match Insights copy, `/v2`-parity matchweek scroller, distinct Post-Match vs. Pre-Match cards (4 charts + 6 KPI insights/placeholders), and tightened 11-row colour-coded comparison table
 - [013-admin-control-room](done/013-admin-control-room.md) — Private read-only Admin Control Room (`/admin`) with `@supabase/ssr` auth (`getClaims()` + `ADMIN_EMAIL`), GitHub Actions run health & cron countdown, 5-table DB snapshot viewer, and internal V2 prediction workings
 - [012-predictions-public-ui-and-underlying-form](done/012-predictions-public-ui-and-underlying-form.md) — Simplify public `/v2` Predictions UI by hiding model internals, switching `form_score` to pure xG/xGA last-5 with 5-level signal bars + tooltip, scaffolding hidden Key Player Out badge, and adding live Last 5 PL results
 - [010-prediction-model-v2-understat-replacement](done/010-prediction-model-v2-understat-replacement.md) — Replace broken Understat V2 pipeline with free £0/month contract-first Dixon-Coles V2 model (`v2.2-dc-free`), Slice 3 UI cutover & GitHub Actions automation complete
