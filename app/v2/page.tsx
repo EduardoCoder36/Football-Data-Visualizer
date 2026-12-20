@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import V2MatchCard, {
@@ -93,6 +93,30 @@ export default function V2DashboardPage() {
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const pillRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollButtons = useCallback(() => {
+    const container = scrollerRef.current;
+    if (!container) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+    setCanScrollLeft(container.scrollLeft > 2);
+    setCanScrollRight(container.scrollLeft < maxScrollLeft - 2);
+  }, []);
+
+  const handleScrollBy = useCallback((direction: 'left' | 'right') => {
+    const container = scrollerRef.current;
+    if (!container) return;
+    const distance = Math.max(180, Math.round(container.clientWidth * 0.65));
+    container.scrollBy({
+      left: direction === 'left' ? -distance : distance,
+      behavior: 'smooth',
+    });
+  }, []);
 
   const fixtureById = useMemo(() => {
     const map = new Map<number, FixtureRow>();
@@ -174,7 +198,24 @@ export default function V2DashboardPage() {
       left: targetLeft,
       behavior: userSelected ? 'smooth' : 'auto',
     });
-  }, [selectedMatchday, availableMatchdays, userSelected]);
+    updateScrollButtons();
+  }, [selectedMatchday, availableMatchdays, userSelected, updateScrollButtons]);
+
+  useEffect(() => {
+    const container = scrollerRef.current;
+    if (!container) return;
+
+    updateScrollButtons();
+    const rafId = window.requestAnimationFrame(updateScrollButtons);
+    container.addEventListener('scroll', updateScrollButtons, { passive: true });
+    window.addEventListener('resize', updateScrollButtons);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      container.removeEventListener('scroll', updateScrollButtons);
+      window.removeEventListener('resize', updateScrollButtons);
+    };
+  }, [isInitialLoading, availableMatchdays, updateScrollButtons]);
 
   // Fetch active matchday predictions (v2.2-dc-free only)
   useEffect(() => {
@@ -516,60 +557,104 @@ export default function V2DashboardPage() {
                 </button>
               </div>
 
-              <div
-                ref={scrollerRef}
-                className="flex items-center gap-2 overflow-x-auto pb-2 -mx-2 px-2 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-neutral-800"
-              >
-                {availableMatchdays.map((gw) => {
-                  const isSelected = Number(selectedMatchday) === Number(gw);
-                  const isLive = Number(gw) === Number(earliestUpcomingMatchday);
-                  const isPast = Number(gw) < Number(earliestUpcomingMatchday);
+              <div className="relative flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleScrollBy('left')}
+                  disabled={!canScrollLeft}
+                  aria-label="Scroll matchweeks left"
+                  className="hidden sm:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-300/80 bg-white/95 text-slate-700 shadow-sm transition-all hover:bg-white hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white/95 disabled:hover:text-slate-700 dark:border-neutral-800 dark:bg-neutral-900/80 dark:text-neutral-300 dark:shadow-none dark:hover:bg-neutral-800 dark:hover:text-white dark:disabled:hover:bg-neutral-900/80 dark:disabled:hover:text-neutral-300"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.25"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                    aria-hidden="true"
+                  >
+                    <polyline points="15 18 9 12 15 6" />
+                  </svg>
+                </button>
 
-                  return (
-                    <button
-                      key={gw}
-                      ref={(el) => {
-                        if (el) {
-                          pillRefs.current.set(Number(gw), el);
-                        } else {
-                          pillRefs.current.delete(Number(gw));
-                        }
-                      }}
-                      type="button"
-                      onClick={() => {
-                        setUserSelected(true);
-                        setSelectedMatchday(Number(gw));
-                      }}
-                      className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all ${
-                        isSelected
-                          ? 'bg-brand-green-day text-white shadow-lg shadow-brand-green-day/20 dark:bg-emerald-500 dark:text-neutral-950 dark:shadow-emerald-500/20'
-                          : isLive
-                          ? 'bg-white/95 border border-brand-green-day/60 text-brand-green-day shadow-sm hover:bg-emerald-50 dark:bg-neutral-900 dark:border-emerald-500/50 dark:text-emerald-300 dark:shadow-none dark:hover:bg-neutral-800'
-                          : isPast
-                          ? 'bg-white/95 border border-slate-300/80 text-slate-700 shadow-sm hover:text-slate-950 hover:bg-white dark:bg-neutral-900/60 dark:border-neutral-800 dark:text-neutral-400 dark:shadow-none dark:hover:text-neutral-200 dark:hover:bg-neutral-900'
-                          : 'bg-white/85 border border-slate-300/70 text-slate-600 hover:text-slate-900 hover:bg-white dark:bg-neutral-900/30 dark:border-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-300'
-                      }`}
-                    >
-                      <span>GW {gw}</span>
-                      {isLive && (
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full animate-pulse ${
-                            isSelected ? 'bg-white dark:bg-neutral-950' : 'bg-brand-green-day dark:bg-emerald-400'
-                          }`}
-                        />
-                      )}
-                      {isPast && (
-                        <span
-                          className={`text-[10px] ${
-                            isSelected ? 'text-white/90 dark:text-neutral-950/80' : 'text-slate-500 dark:text-neutral-400'
-                          }`}
-                        >
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                <div
+                  ref={scrollerRef}
+                  className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {availableMatchdays.map((gw) => {
+                    const isSelected = Number(selectedMatchday) === Number(gw);
+                    const isLive = Number(gw) === Number(earliestUpcomingMatchday);
+                    const isPast = Number(gw) < Number(earliestUpcomingMatchday);
+
+                    return (
+                      <button
+                        key={gw}
+                        ref={(el) => {
+                          if (el) {
+                            pillRefs.current.set(Number(gw), el);
+                          } else {
+                            pillRefs.current.delete(Number(gw));
+                          }
+                        }}
+                        type="button"
+                        onClick={() => {
+                          setUserSelected(true);
+                          setSelectedMatchday(Number(gw));
+                        }}
+                        className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all ${
+                          isSelected
+                            ? 'bg-brand-green-day text-white shadow-lg shadow-brand-green-day/20 dark:bg-emerald-500 dark:text-neutral-950 dark:shadow-emerald-500/20'
+                            : isLive
+                            ? 'bg-white/95 border border-brand-green-day/60 text-brand-green-day shadow-sm hover:bg-emerald-50 dark:bg-neutral-900 dark:border-emerald-500/50 dark:text-emerald-300 dark:shadow-none dark:hover:bg-neutral-800'
+                            : isPast
+                            ? 'bg-white/95 border border-slate-300/80 text-slate-700 shadow-sm hover:text-slate-950 hover:bg-white dark:bg-neutral-900/60 dark:border-neutral-800 dark:text-neutral-400 dark:shadow-none dark:hover:text-neutral-200 dark:hover:bg-neutral-900'
+                            : 'bg-white/85 border border-slate-300/70 text-slate-600 hover:text-slate-900 hover:bg-white dark:bg-neutral-900/30 dark:border-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-300'
+                        }`}
+                      >
+                        <span>GW {gw}</span>
+                        {isLive && (
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full animate-pulse ${
+                              isSelected ? 'bg-white dark:bg-neutral-950' : 'bg-brand-green-day dark:bg-emerald-400'
+                            }`}
+                          />
+                        )}
+                        {isPast && (
+                          <span
+                            className={`text-[10px] ${
+                              isSelected ? 'text-white/90 dark:text-neutral-950/80' : 'text-slate-500 dark:text-neutral-400'
+                            }`}
+                          >
+                            ✓
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleScrollBy('right')}
+                  disabled={!canScrollRight}
+                  aria-label="Scroll matchweeks right"
+                  className="hidden sm:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-300/80 bg-white/95 text-slate-700 shadow-sm transition-all hover:bg-white hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white/95 disabled:hover:text-slate-700 dark:border-neutral-800 dark:bg-neutral-900/80 dark:text-neutral-300 dark:shadow-none dark:hover:bg-neutral-800 dark:hover:text-white dark:disabled:hover:bg-neutral-900/80 dark:disabled:hover:text-neutral-300"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.25"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                    aria-hidden="true"
+                  >
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </button>
               </div>
             </div>
 

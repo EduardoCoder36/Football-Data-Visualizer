@@ -1026,7 +1026,7 @@ export default function V2MatchCard({
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-                Directional Tactical Clash Breakdown
+                Tactical Matchup
               </h4>
             </div>
             <div className="flex items-center gap-3 text-[11px]">
