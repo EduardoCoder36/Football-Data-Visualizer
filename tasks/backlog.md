@@ -8,6 +8,7 @@
 - [005-automated-player-stats-sync](specs/005-automated-player-stats-sync.md) — Automate nightly post-matchday player stats sync (FPL + Understat + API-Football) to `dev` schema with partial-update resilience and error alerting
 
 ## Completed
+- [015-post-match-insights-and-visuals](done/015-post-match-insights-and-visuals.md) — Upgrade `PostMatchCard.tsx` on `/matches` with 4 fan-friendly post-match insight cards (verdict, chance quality, keeper impact, shock factor) and 2 Recharts visuals (Shot Funnel, Today vs. Their Usual Self) grounded in real PL distributions
 - [014-matches-page-redesign](done/014-matches-page-redesign.md) — Redesign `/matches` with fan-friendly Match Insights copy, `/v2`-parity matchweek scroller, distinct Post-Match vs. Pre-Match cards (4 charts + 6 KPI insights/placeholders), and tightened 11-row colour-coded comparison table
 - [013-admin-control-room](done/013-admin-control-room.md) — Private read-only Admin Control Room (`/admin`) with `@supabase/ssr` auth (`getClaims()` + `ADMIN_EMAIL`), GitHub Actions run health & cron countdown, 5-table DB snapshot viewer, and internal V2 prediction workings
 - [012-predictions-public-ui-and-underlying-form](done/012-predictions-public-ui-and-underlying-form.md) — Simplify public `/v2` Predictions UI by hiding model internals, switching `form_score` to pure xG/xGA last-5 with 5-level signal bars + tooltip, scaffolding hidden Key Player Out badge, and adding live Last 5 PL results

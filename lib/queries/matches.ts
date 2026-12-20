@@ -179,6 +179,13 @@ export interface SeasonXgTotals {
   xga_total: number | null;
 }
 
+export interface SeasonRawAverages {
+  games_with_xg: number;
+  xg_avg: number | null;
+  games_with_shots: number;
+  shots_avg: number | null;
+}
+
 export interface MatchTeamInfo {
   id: number;
   name: string;
@@ -275,6 +282,7 @@ export interface MatchTeamSnapshot {
   availability: MatchAvailabilitySummary;
   rawStats: MatchRawStatsSummary | null;
   seasonXgTotals: SeasonXgTotals;
+  seasonRawAverages: SeasonRawAverages;
   lastFiveXg: LastFiveXgPoint[];
   lastTenCumulative: LastTenCumulativePoint[];
   venueSplit: VenueSplitSummary;
@@ -544,9 +552,13 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     });
   });
 
-  // Index raw match stats by `${fixture_id}_${team_id}` and compute season xG/xGA totals per team
+  // Index raw match stats by `${fixture_id}_${team_id}` and compute season xG/xGA totals & raw averages per team
   const rawStatsByKey = new Map<string, RawMatchStatsRow>();
   const seasonXgByTeamId = new Map<number, { games: number; xg: number; xga: number; hasXg: boolean; hasXga: boolean }>();
+  const seasonRawByTeamId = new Map<
+    number,
+    { gamesWithXg: number; xgSum: number; gamesWithShots: number; shotsSum: number }
+  >();
   rawStatsRows.forEach((row) => {
     const fid = Number(row.fixture_id);
     const tid = Number(row.team_id);
@@ -554,6 +566,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
 
     const xg = toNumOrNull(row.expected_goals);
     const xga = toNumOrNull(row.expected_goals_conceded);
+    const shots = toNumOrNull(row.shots_total);
     if (xg !== null || xga !== null) {
       const curr = seasonXgByTeamId.get(tid) || { games: 0, xg: 0, xga: 0, hasXg: false, hasXga: false };
       curr.games += 1;
@@ -566,6 +579,23 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         curr.hasXga = true;
       }
       seasonXgByTeamId.set(tid, curr);
+    }
+    if (xg !== null || shots !== null) {
+      const rawCurr = seasonRawByTeamId.get(tid) || {
+        gamesWithXg: 0,
+        xgSum: 0,
+        gamesWithShots: 0,
+        shotsSum: 0,
+      };
+      if (xg !== null) {
+        rawCurr.gamesWithXg += 1;
+        rawCurr.xgSum += xg;
+      }
+      if (shots !== null) {
+        rawCurr.gamesWithShots += 1;
+        rawCurr.shotsSum += shots;
+      }
+      seasonRawByTeamId.set(tid, rawCurr);
     }
   });
 
@@ -618,6 +648,19 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
       };
     }
     return { games_with_xg: 0, xg_total: null, xga_total: null };
+  };
+
+  const computeSeasonRawAverages = (teamId: number): SeasonRawAverages => {
+    const agg = seasonRawByTeamId.get(teamId);
+    if (!agg) {
+      return { games_with_xg: 0, xg_avg: null, games_with_shots: 0, shots_avg: null };
+    }
+    return {
+      games_with_xg: agg.gamesWithXg,
+      xg_avg: agg.gamesWithXg > 0 ? roundTo(agg.xgSum / agg.gamesWithXg, 2) : null,
+      games_with_shots: agg.gamesWithShots,
+      shots_avg: agg.gamesWithShots > 0 ? roundTo(agg.shotsSum / agg.gamesWithShots, 2) : null,
+    };
   };
 
   const computeLastFiveXg = (teamId: number, cutoffMs: number): LastFiveXgPoint[] => {
@@ -907,6 +950,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         availability: availByTeamId.get(f.home_team_id) || EMPTY_AVAILABILITY,
         rawStats: toRawStatsSummary(rawStatsByKey.get(`${f.id}_${f.home_team_id}`)),
         seasonXgTotals: computeSeasonXgTotals(f.home_team_id, homeTac),
+        seasonRawAverages: computeSeasonRawAverages(f.home_team_id),
         lastFiveXg: computeLastFiveXg(f.home_team_id, kickoffMs),
         lastTenCumulative: computeLastTenCumulative(f.home_team_id, kickoffMs),
         venueSplit: computeVenueSplit(f.home_team_id, 'H', kickoffMs),
@@ -940,6 +984,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         availability: availByTeamId.get(f.away_team_id) || EMPTY_AVAILABILITY,
         rawStats: toRawStatsSummary(rawStatsByKey.get(`${f.id}_${f.away_team_id}`)),
         seasonXgTotals: computeSeasonXgTotals(f.away_team_id, awayTac),
+        seasonRawAverages: computeSeasonRawAverages(f.away_team_id),
         lastFiveXg: computeLastFiveXg(f.away_team_id, kickoffMs),
         lastTenCumulative: computeLastTenCumulative(f.away_team_id, kickoffMs),
         venueSplit: computeVenueSplit(f.away_team_id, 'A', kickoffMs),
