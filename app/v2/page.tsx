@@ -12,7 +12,7 @@ import V2MatchCard, {
 const MODEL_VERSION = 'v2.2-dc-free';
 const DEFAULT_SEASON = '2026/2027';
 
-interface FinishedFixtureRow {
+interface FixtureRow {
   id: number;
   season: string;
   matchday: number;
@@ -25,7 +25,7 @@ interface FinishedFixtureRow {
 }
 
 function getLastFiveResults(
-  fixtures: FinishedFixtureRow[],
+  fixtures: FixtureRow[],
   teamId: number | null | undefined,
   beforeUtcDate: string,
   season: string | null | undefined,
@@ -39,6 +39,7 @@ function getLastFiveResults(
 
   const prior = fixtures.filter((f) => {
     if (f.season !== targetSeason) return false;
+    if (f.status !== 'FINISHED') return false;
     if (f.home_score === null || f.away_score === null) return false;
     if (Number(f.home_team_id) !== targetTeamId && Number(f.away_team_id) !== targetTeamId) {
       return false;
@@ -81,7 +82,7 @@ const V2_PROFILE_SELECT =
 
 export default function V2DashboardPage() {
   const [v2Predictions, setV2Predictions] = useState<V2MatchPrediction[]>([]);
-  const [finishedFixtures, setFinishedFixtures] = useState<FinishedFixtureRow[]>([]);
+  const [fixtures, setFixtures] = useState<FixtureRow[]>([]);
   const [profilesById, setProfilesById] = useState<Record<number, TeamTacticalProfileV2>>({});
   const [profilesByName, setProfilesByName] = useState<Record<string, TeamTacticalProfileV2>>({});
   const [isLoadingGw, setIsLoadingGw] = useState(true);
@@ -93,38 +94,66 @@ export default function V2DashboardPage() {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const pillRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
+  const fixtureById = useMemo(() => {
+    const map = new Map<number, FixtureRow>();
+    fixtures.forEach((f) => {
+      map.set(Number(f.id), f);
+    });
+    return map;
+  }, [fixtures]);
+
+  const finishedFixtures = useMemo(
+    () => fixtures.filter((f) => f.status === 'FINISHED'),
+    [fixtures]
+  );
+
+  // Overlay live status/scores from public.fixtures while keeping predictions locked
+  const resolvedPredictions = useMemo(() => {
+    if (fixtureById.size === 0) return v2Predictions;
+    return v2Predictions.map((p) => {
+      const liveFixture = fixtureById.get(Number(p.match_id));
+      if (!liveFixture) return p;
+      return {
+        ...p,
+        status: liveFixture.status,
+        home_score: liveFixture.home_score,
+        away_score: liveFixture.away_score,
+      };
+    });
+  }, [v2Predictions, fixtureById]);
+
   const earliestUpcomingMatchday = useMemo(() => {
-    const upcoming = v2Predictions.find((p) => p.status !== 'FINISHED' && p.matchday);
+    const upcoming = resolvedPredictions.find((p) => p.status !== 'FINISHED' && p.matchday);
     if (upcoming && upcoming.matchday) return Number(upcoming.matchday);
-    if (v2Predictions.length > 0) {
-      return Math.max(...v2Predictions.map((p) => Number(p.matchday)));
+    if (resolvedPredictions.length > 0) {
+      return Math.max(...resolvedPredictions.map((p) => Number(p.matchday)));
     }
     return 16;
-  }, [v2Predictions]);
+  }, [resolvedPredictions]);
 
   const [selectedMatchday, setSelectedMatchday] = useState<number>(16);
 
   const availableMatchdays = useMemo(() => {
     const set = new Set<number>();
-    v2Predictions.forEach((p) => {
+    resolvedPredictions.forEach((p) => {
       if (p.matchday) set.add(Number(p.matchday));
     });
     if (set.size === 0) {
       return Array.from({ length: 38 }, (_, i) => i + 1);
     }
     return Array.from(set).sort((a, b) => a - b);
-  }, [v2Predictions]);
+  }, [resolvedPredictions]);
 
   useEffect(() => {
-    if (!userSelected && v2Predictions.length > 0) {
-      const upcoming = v2Predictions.find((p) => p.status !== 'FINISHED' && p.matchday);
+    if (!userSelected && resolvedPredictions.length > 0) {
+      const upcoming = resolvedPredictions.find((p) => p.status !== 'FINISHED' && p.matchday);
       if (upcoming && upcoming.matchday) {
         setSelectedMatchday(Number(upcoming.matchday));
       } else {
-        setSelectedMatchday(Math.max(...v2Predictions.map((p) => Number(p.matchday))));
+        setSelectedMatchday(Math.max(...resolvedPredictions.map((p) => Number(p.matchday))));
       }
     }
-  }, [v2Predictions, userSelected]);
+  }, [resolvedPredictions, userSelected]);
 
   useEffect(() => {
     const container = scrollerRef.current;
@@ -218,7 +247,6 @@ export default function V2DashboardPage() {
           browserSupabase
             .from('fixtures')
             .select('id, season, matchday, kickoff, status, home_team_id, away_team_id, home_score, away_score')
-            .eq('status', 'FINISHED')
             .eq('season', DEFAULT_SEASON)
             .order('kickoff', { ascending: true }),
         ]);
@@ -232,7 +260,7 @@ export default function V2DashboardPage() {
         }
 
         if (fixRes.data) {
-          setFinishedFixtures(fixRes.data as FinishedFixtureRow[]);
+          setFixtures(fixRes.data as FixtureRow[]);
         }
 
         if (profRes.data) {
@@ -268,14 +296,14 @@ export default function V2DashboardPage() {
 
   const filteredMatches = useMemo(() => {
     const targetMatchday = Number(selectedMatchday);
-    return v2Predictions.filter((p) => Number(p.matchday) === targetMatchday);
-  }, [v2Predictions, selectedMatchday]);
+    return resolvedPredictions.filter((p) => Number(p.matchday) === targetMatchday);
+  }, [resolvedPredictions, selectedMatchday]);
 
   const isPastRound = Number(selectedMatchday) < Number(earliestUpcomingMatchday);
 
   // Live accuracy shown ONLY when finished locked v2.2-dc-free predictions exist
   const cumulativeAccuracy = useMemo(() => {
-    const allFinished = v2Predictions.filter(
+    const allFinished = resolvedPredictions.filter(
       (p) =>
         p.model_version === MODEL_VERSION &&
         p.status === 'FINISHED' &&
@@ -313,7 +341,7 @@ export default function V2DashboardPage() {
       hitRate: Math.round((hits / allFinished.length) * 100),
       dcRate: Math.round((doubleChanceHits / allFinished.length) * 100),
     };
-  }, [v2Predictions]);
+  }, [resolvedPredictions]);
 
   const roundAccuracy = useMemo(() => {
     if (!isPastRound) return null;
