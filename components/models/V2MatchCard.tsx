@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import GenericTeamCrest from '../analytics/GenericTeamCrest';
 
 export interface V2MatchPrediction {
@@ -76,10 +76,310 @@ export interface TeamTacticalProfileV2 {
   model_version?: string | null;
 }
 
+export interface RecentMatchResult {
+  fixtureId: number;
+  result: 'W' | 'D' | 'L';
+  scoreline: string;
+  opponent: string;
+  venue: 'H' | 'A';
+  kickoff: string;
+}
+
 interface V2MatchCardProps {
   match: V2MatchPrediction;
   homeProfile?: TeamTacticalProfileV2 | null;
   awayProfile?: TeamTacticalProfileV2 | null;
+  homeRecentResults?: RecentMatchResult[];
+  awayRecentResults?: RecentMatchResult[];
+  homeKeyAbsences?: string[] | null;
+  awayKeyAbsences?: string[] | null;
+}
+
+function getPublicStatusLabel(status: string | null | undefined): string | null {
+  if (!status) return null;
+  const upper = status.toUpperCase();
+  if (upper === 'TIMED' || upper === 'SCHEDULED') return null;
+  if (upper === 'FINISHED') return 'FT';
+  if (upper === 'IN_PLAY' || upper === 'LIVE') return 'LIVE';
+  if (upper === 'PAUSED') return 'HT';
+  if (upper === 'POSTPONED' || upper === 'CANCELLED' || upper === 'SUSPENDED') return upper;
+  return null;
+}
+
+function getFormBarLevel(formScore: number): 1 | 2 | 3 | 4 | 5 {
+  if (formScore < 35) return 1;
+  if (formScore < 45) return 2;
+  if (formScore < 55) return 3;
+  if (formScore < 65) return 4;
+  return 5;
+}
+
+const FORM_LEVEL_META: Record<1 | 2 | 3 | 4 | 5, { label: string; activeBar: string }> = {
+  1: { label: 'Very Low', activeBar: 'bg-rose-600 dark:bg-rose-400' },
+  2: { label: 'Low', activeBar: 'bg-amber-600 dark:bg-amber-400' },
+  3: { label: 'Neutral', activeBar: 'bg-slate-600 dark:bg-neutral-300' },
+  4: { label: 'Strong', activeBar: 'bg-emerald-600 dark:bg-emerald-400' },
+  5: { label: 'Elite', activeBar: 'bg-emerald-700 dark:bg-emerald-300' },
+};
+
+const FORM_BAR_HEIGHTS = ['h-1.5', 'h-2', 'h-2.5', 'h-3', 'h-3.5'];
+
+function useTooltipState() {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const [isPinned, setIsPinned] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const pointerDownRef = useRef(false);
+
+  const isOpen = isHovered || isFocused || isPinned;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setIsPinned(false);
+        setIsHovered(false);
+        setIsFocused(false);
+      }
+    }
+
+    function handlePointerDown(e: PointerEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsPinned(false);
+        setIsHovered(false);
+        setIsFocused(false);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [isOpen]);
+
+  const containerProps = {
+    onMouseEnter: () => setIsHovered(true),
+    onMouseLeave: () => setIsHovered(false),
+  };
+
+  const triggerProps = {
+    onPointerDown: () => {
+      pointerDownRef.current = true;
+    },
+    onFocus: (e: React.FocusEvent<HTMLButtonElement>) => {
+      const fromPointer = pointerDownRef.current;
+      pointerDownRef.current = false;
+      if (fromPointer) return;
+      try {
+        if (!e.currentTarget.matches(':focus-visible')) return;
+      } catch {
+        // Ignore if :focus-visible is unsupported
+      }
+      setIsFocused(true);
+    },
+    onBlur: () => {
+      pointerDownRef.current = false;
+      setIsFocused(false);
+    },
+    onClick: () => {
+      pointerDownRef.current = false;
+      if (isPinned) {
+        setIsPinned(false);
+        setIsHovered(false);
+        setIsFocused(false);
+      } else {
+        setIsPinned(true);
+      }
+    },
+  };
+
+  return { isOpen, containerRef, containerProps, triggerProps };
+}
+
+function UnderlyingFormBars({
+  formScore,
+  teamName,
+  align,
+}: {
+  formScore: number;
+  teamName: string;
+  align: 'left' | 'right';
+}) {
+  const { isOpen, containerRef, containerProps, triggerProps } = useTooltipState();
+  const tooltipId = useId();
+
+  const level = getFormBarLevel(formScore);
+  const meta = FORM_LEVEL_META[level];
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative inline-flex items-center gap-1.5"
+      {...containerProps}
+    >
+      <div
+        className="inline-flex items-end gap-[2px] h-3.5"
+        role="img"
+        aria-label={`${teamName} underlying form: ${meta.label} (${level} of 5)`}
+      >
+        {FORM_BAR_HEIGHTS.map((heightClass, idx) => {
+          const active = idx < level;
+          return (
+            <span
+              key={idx}
+              className={`w-[3px] rounded-[1px] transition-colors ${heightClass} ${
+                active ? meta.activeBar : 'bg-slate-200 dark:bg-neutral-700'
+              }`}
+            />
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        {...triggerProps}
+        aria-expanded={isOpen}
+        aria-describedby={isOpen ? tooltipId : undefined}
+        aria-label={`What ${teamName}'s underlying form bars mean`}
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-slate-100 text-[10px] font-bold leading-none text-slate-600 transition-colors hover:border-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-500 dark:hover:text-white"
+      >
+        i
+      </button>
+
+      {isOpen && (
+        <div
+          className={`absolute top-full z-40 pt-2 ${
+            align === 'right' ? 'right-0' : 'left-0'
+          }`}
+        >
+          <div
+            id={tooltipId}
+            role="tooltip"
+            className="w-56 max-w-[calc(100vw-3rem)] rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-[11px] leading-snug text-slate-700 shadow-lg dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+          >
+            <span className="block font-semibold text-slate-900 dark:text-white">
+              Underlying Form: {meta.label}
+            </span>
+            <span className="mt-0.5 block">
+              Measures the quality of chances created versus conceded in recent league games, regardless of match results.
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function KeyPlayerOutBadge({ absences }: { absences?: string[] | null }) {
+  if (!absences || absences.length === 0) return null;
+
+  const label =
+    absences.length === 1 ? `Key Player Out: ${absences[0]}` : `Key Players Out (${absences.length})`;
+
+  return (
+    <span className="inline-flex items-center rounded bg-rose-50 px-1.5 py-0.5 font-semibold text-rose-800 border border-rose-300 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-500/40">
+      {label}
+    </span>
+  );
+}
+
+function ResultPill({
+  item,
+  align,
+}: {
+  item: RecentMatchResult;
+  align: 'left' | 'right';
+}) {
+  const { isOpen, containerRef, containerProps, triggerProps } = useTooltipState();
+  const tooltipId = useId();
+
+  const pillStyles: Record<'W' | 'D' | 'L', string> = {
+    W: 'border-emerald-300 bg-emerald-100 text-emerald-900 hover:bg-emerald-200/80 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200 dark:hover:bg-emerald-500/30',
+    D: 'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200/80 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30',
+    L: 'border-rose-300 bg-rose-100 text-rose-900 hover:bg-rose-200/80 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200 dark:hover:bg-rose-500/30',
+  };
+
+  const description = `${item.result} ${item.scoreline} vs ${item.opponent} (${item.venue})`;
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative inline-flex"
+      {...containerProps}
+    >
+      <button
+        type="button"
+        {...triggerProps}
+        aria-expanded={isOpen}
+        aria-describedby={isOpen ? tooltipId : undefined}
+        aria-label={description}
+        className={`inline-flex h-6 w-6 items-center justify-center rounded-md border text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day ${pillStyles[item.result]}`}
+      >
+        {item.result}
+      </button>
+
+      {isOpen && (
+        <div
+          className={`absolute bottom-full z-40 pb-1.5 ${
+            align === 'right' ? 'right-0' : 'left-0'
+          }`}
+        >
+          <div
+            id={tooltipId}
+            role="tooltip"
+            className="whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 shadow-lg dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+          >
+            {description}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RecentFormStrip({
+  teamName,
+  results,
+  dotColor,
+}: {
+  teamName: string;
+  results: RecentMatchResult[];
+  dotColor: string;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-3 shadow-sm shadow-slate-900/[0.02] dark:border-neutral-800/80 dark:bg-neutral-900/50 dark:shadow-none">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-neutral-200">
+          <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+          {teamName}
+        </span>
+        {results.length > 0 && (
+          <span className="text-[10px] text-slate-500 dark:text-neutral-400">
+            Oldest → Latest
+          </span>
+        )}
+      </div>
+
+      {results.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {results.map((item, idx) => (
+            <ResultPill
+              key={item.fixtureId}
+              item={item}
+              align={idx >= results.length - 2 && results.length >= 4 ? 'right' : 'left'}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+          No prior PL matches yet
+        </p>
+      )}
+    </div>
+  );
 }
 
 function FootballSlot({ active, team }: { active: boolean; team: 'home' | 'away' }) {
@@ -398,6 +698,10 @@ export default function V2MatchCard({
   match,
   homeProfile,
   awayProfile,
+  homeRecentResults = [],
+  awayRecentResults = [],
+  homeKeyAbsences = null,
+  awayKeyAbsences = null,
 }: V2MatchCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -527,12 +831,7 @@ export default function V2MatchCard({
 
   const homeForm = match.home_form ?? homeProfile?.form_score ?? null;
   const awayForm = match.away_form ?? awayProfile?.form_score ?? null;
-  const homeFloor = match.home_floor ?? homeProfile?.floor ?? null;
-  const homeCeil = match.home_ceiling ?? homeProfile?.ceiling ?? null;
-  const awayFloor = match.away_floor ?? awayProfile?.floor ?? null;
-  const awayCeil = match.away_ceiling ?? awayProfile?.ceiling ?? null;
 
-  const restLabel = match.rest_scope === 'PL_ONLY' ? 'PL' : 'PL/CL';
   const homeShortRest =
     match.home_rest_days !== null &&
     match.home_rest_days !== undefined &&
@@ -542,25 +841,12 @@ export default function V2MatchCard({
     match.away_rest_days !== undefined &&
     (match.away_fatigued || Number(match.away_rest_days) < 5.0);
 
-  const homeLowAvail =
-    match.home_avail_share !== null &&
-    match.home_avail_share !== undefined &&
-    Number(match.home_avail_share) < 0.85;
-  const awayLowAvail =
-    match.away_avail_share !== null &&
-    match.away_avail_share !== undefined &&
-    Number(match.away_avail_share) < 0.85;
-
-  const hasProjXg =
-    match.lambda_home !== null &&
-    match.lambda_home !== undefined &&
-    match.lambda_away !== null &&
-    match.lambda_away !== undefined;
+  const statusLabel = getPublicStatusLabel(match.status);
 
   return (
-    <div className="group relative rounded-2xl border border-slate-300/80 bg-white/95 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md transition-all duration-300 hover:border-slate-400/80 hover:bg-white hover:shadow-md hover:shadow-slate-900/[0.08] dark:border-neutral-800/80 dark:bg-neutral-900/60 dark:shadow-lg dark:hover:border-neutral-700 dark:hover:bg-neutral-900/90 dark:hover:shadow-xl dark:hover:shadow-black/40 overflow-hidden flex flex-col justify-between">
+    <div className="group relative rounded-2xl border border-slate-300/80 bg-white/95 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md transition-all duration-300 hover:border-slate-400/80 hover:bg-white hover:shadow-md hover:shadow-slate-900/[0.08] dark:border-neutral-800/80 dark:bg-neutral-900/60 dark:shadow-lg dark:hover:border-neutral-700 dark:hover:bg-neutral-900/90 dark:hover:shadow-xl dark:hover:shadow-black/40 flex flex-col justify-between">
       {/* Top Bar: Kickoff, Tactical Badge & Outcome */}
-      <div className="p-4 sm:p-5 border-b border-slate-200/80 bg-slate-50/80 dark:border-neutral-800/50 dark:bg-neutral-950/40">
+      <div className="rounded-t-2xl p-4 sm:p-5 border-b border-slate-200/80 bg-slate-50/80 dark:border-neutral-800/50 dark:bg-neutral-950/40">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-neutral-400">
             <span className="font-mono text-[11px] tracking-wider">
@@ -570,17 +856,9 @@ export default function V2MatchCard({
             <span className="font-semibold text-slate-800 dark:text-neutral-300">
               GW {match.matchday}
             </span>
-            {hasProjXg && (
-              <>
-                <span className="text-slate-300 dark:text-neutral-700">•</span>
-                <span className="inline-flex items-center rounded-md border border-slate-300/80 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
-                  Proj xG {Number(match.lambda_home).toFixed(2)}–{Number(match.lambda_away).toFixed(2)}
-                </span>
-              </>
-            )}
             {match.is_cold_start && (
               <span className="inline-flex items-center rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300">
-                Early Season Prior
+                Early Season
               </span>
             )}
           </div>
@@ -613,34 +891,27 @@ export default function V2MatchCard({
 
       {/* Main Card Body */}
       <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
-        {/* Teams, Score / VS, Form, Floor-Ceil, Rest & Availability Badges */}
+        {/* Teams, Score / VS, Underlying Form, Rest & Key Absence Slot */}
         <div className="grid grid-cols-12 items-start gap-2 mb-6">
           {/* Home Team */}
           <div className="col-span-5 text-left">
             <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
               {match.home_team}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-              {homeFloor !== null && homeCeil !== null && (
-                <span className="font-mono text-slate-600 dark:text-neutral-400">
-                  Floor {Number(homeFloor).toFixed(0)} – Ceil {Number(homeCeil).toFixed(0)}
-                </span>
-              )}
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
               {homeForm !== null && (
-                <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-700 border border-slate-200 dark:bg-neutral-800 dark:text-neutral-200 dark:border-neutral-700">
-                  Form {Number(homeForm).toFixed(0)}
-                </span>
+                <UnderlyingFormBars
+                  formScore={Number(homeForm)}
+                  teamName={match.home_team}
+                  align="left"
+                />
               )}
               {homeShortRest && (
-                <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 font-mono font-semibold text-amber-800 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40">
-                  Short Rest ({restLabel}): {Number(match.home_rest_days).toFixed(1)}d
+                <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40">
+                  Short Rest
                 </span>
               )}
-              {homeLowAvail && (
-                <span className="inline-flex items-center rounded bg-rose-50 px-1.5 py-0.5 font-mono font-semibold text-rose-800 border border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-500/40">
-                  Squad Avail: {Math.round(Number(match.home_avail_share) * 100)}%
-                </span>
-              )}
+              <KeyPlayerOutBadge absences={homeKeyAbsences} />
             </div>
           </div>
 
@@ -657,9 +928,17 @@ export default function V2MatchCard({
                 VS
               </div>
             )}
-            <span className="mt-1 text-[10px] uppercase font-semibold text-slate-500 dark:text-neutral-400 tracking-wider">
-              {match.status}
-            </span>
+            {statusLabel && (
+              <span
+                className={`mt-1 text-[10px] uppercase font-semibold tracking-wider ${
+                  statusLabel === 'LIVE'
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-600 dark:text-neutral-400'
+                }`}
+              >
+                {statusLabel}
+              </span>
+            )}
           </div>
 
           {/* Away Team */}
@@ -667,26 +946,19 @@ export default function V2MatchCard({
             <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
               {match.away_team}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5 text-[11px]">
-              {awayFloor !== null && awayCeil !== null && (
-                <span className="font-mono text-slate-600 dark:text-neutral-400">
-                  Floor {Number(awayFloor).toFixed(0)} – Ceil {Number(awayCeil).toFixed(0)}
+            <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 text-[11px]">
+              <KeyPlayerOutBadge absences={awayKeyAbsences} />
+              {awayShortRest && (
+                <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40">
+                  Short Rest
                 </span>
               )}
               {awayForm !== null && (
-                <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-700 border border-slate-200 dark:bg-neutral-800 dark:text-neutral-200 dark:border-neutral-700">
-                  Form {Number(awayForm).toFixed(0)}
-                </span>
-              )}
-              {awayShortRest && (
-                <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 font-mono font-semibold text-amber-800 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40">
-                  Short Rest ({restLabel}): {Number(match.away_rest_days).toFixed(1)}d
-                </span>
-              )}
-              {awayLowAvail && (
-                <span className="inline-flex items-center rounded bg-rose-50 px-1.5 py-0.5 font-mono font-semibold text-rose-800 border border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-500/40">
-                  Squad Avail: {Math.round(Number(match.away_avail_share) * 100)}%
-                </span>
+                <UnderlyingFormBars
+                  formScore={Number(awayForm)}
+                  teamName={match.away_team}
+                  align="right"
+                />
               )}
             </div>
           </div>
@@ -735,21 +1007,22 @@ export default function V2MatchCard({
         <button
           type="button"
           onClick={() => setIsExpanded(!isExpanded)}
+          aria-expanded={isExpanded}
           className="mt-2 inline-flex w-full items-center justify-between rounded-xl bg-slate-100/90 hover:bg-slate-200/80 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors border border-slate-200/90 dark:bg-neutral-800/40 dark:hover:bg-neutral-800/80 dark:text-neutral-300 dark:border-neutral-800"
         >
           <span className="flex items-center gap-1.5">
-            <span>📊</span>
-            <span>{isExpanded ? 'Hide Tactical Clash Inspector' : 'Inspect 4-Row Clash Breakdown'}</span>
+            <span aria-hidden="true">📊</span>
+            <span>{isExpanded ? 'Hide Matchup & Form' : 'Matchup & Form'}</span>
           </span>
-          <span className="text-slate-500 dark:text-neutral-400 transition-transform duration-200">
+          <span className="text-slate-500 dark:text-neutral-400 transition-transform duration-200" aria-hidden="true">
             {isExpanded ? '▲' : '▼'}
           </span>
         </button>
       </div>
 
-      {/* Expandable Tactical Breakdown Inspector */}
+      {/* Expandable Matchup & Form Panel */}
       {isExpanded && (
-        <div className="border-t border-slate-200/90 bg-slate-50/90 p-5 sm:p-6 transition-all duration-300 dark:border-neutral-800 dark:bg-neutral-950/80">
+        <div className="rounded-b-2xl border-t border-slate-200/90 bg-slate-50/90 p-5 sm:p-6 transition-all duration-300 dark:border-neutral-800 dark:bg-neutral-950/80">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
@@ -798,13 +1071,22 @@ export default function V2MatchCard({
             ))}
           </div>
 
-          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 text-[11px] text-slate-600 dark:border-neutral-800/60 dark:text-neutral-400">
-            <span>
-              Model: <code className="font-mono text-slate-800 dark:text-neutral-200">{match.model_version || 'v2.2-dc-free'}</code>
-              {' '}• Rest Scope: <strong className="text-slate-700 dark:text-neutral-300">{restLabel}</strong>
-            </span>
-            <div className="font-mono">
-              Chaos Rating: <span className="text-slate-900 dark:text-neutral-200 font-semibold">{Number(match.chaos_rating).toFixed(1)}</span>
+          {/* Last 5 Premier League Games */}
+          <div className="mt-5 border-t border-slate-200/80 pt-4 dark:border-neutral-800/60">
+            <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
+              Last 5 Premier League Games
+            </h4>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <RecentFormStrip
+                teamName={match.home_team}
+                results={homeRecentResults}
+                dotColor="bg-emerald-500 dark:bg-emerald-400"
+              />
+              <RecentFormStrip
+                teamName={match.away_team}
+                results={awayRecentResults}
+                dotColor="bg-sky-500 dark:bg-sky-400"
+              />
             </div>
           </div>
         </div>

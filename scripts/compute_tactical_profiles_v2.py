@@ -51,7 +51,7 @@ logger = logging.getLogger("compute_tactical_profiles_v2")
 
 DEFAULT_SEASON = "2026/2027"
 SHRINKAGE_K = 6.0
-FORM_WINDOW = 8
+FORM_WINDOW = 5
 FORM_DECAY = 0.85
 FORM_PRIOR_K = 3.0
 
@@ -294,15 +294,15 @@ def compute_profiles_from_rows(
                 opp_corners_p90 = sum(float(o["corners"]) for o in opp_csv_pairs) / m_opp
 
         # Real-variance per-match dominance & event volume (Spec 010 Sec 1B)
+        # Pure xG/xGA form series (Spec 012): skips matches missing xG/xGA, no pts blend
         d_list: List[float] = []
         e_list: List[float] = []
-        match_perf_scores: List[float] = []
+        xg_perf_scores: List[float] = []
         for r in rows:
             opp = by_fixture_team.get((int(r["fixture_id"]), int(r["opponent_team_id"])))
             gf = float(r["goals"])
             ga = float(opp["goals"]) if opp and opp.get("goals") is not None else 0.0
             gd = gf - ga
-            pts = 100.0 if gf > ga else (50.0 if gf == ga else 0.0)
 
             xg = float(r["expected_goals"]) if r.get("expected_goals") is not None else None
             xga = float(r["expected_goals_conceded"]) if r.get("expected_goals_conceded") is not None else None
@@ -312,16 +312,14 @@ def compute_profiles_from_rows(
                 d_i = 0.65 * xgd + 0.35 * gd
                 e_i = xg + xga + gf + ga
                 xg_score = _map_linear(xgd, -2.5, 2.5, 0.0, 100.0)
-                s_i = 0.45 * pts + 0.55 * xg_score
+                xg_perf_scores.append(xg_score)
             else:
                 # Never fabricate xG: use pure goals difference only when xG row is still pending
                 d_i = gd
                 e_i = 2.0 * (gf + ga)
-                s_i = pts
 
             d_list.append(d_i)
             e_list.append(e_i)
-            match_perf_scores.append(s_i)
 
         dominance_series[tid] = d_list
         event_volume_series[tid] = e_list
@@ -335,8 +333,8 @@ def compute_profiles_from_rows(
         )
         disc_vol_series[tid] = card_mean + (0.15 * fouls_p90 if fouls_p90 is not None else 0.0)
 
-        # Recency-weighted Form (last 8 matches, lambda = 0.85, prior k = 3 toward 50.0)
-        recent = match_perf_scores[-FORM_WINDOW:]
+        # Recency-weighted pure xG/xGA Form (last 5 xG matches, lambda = 0.85, prior k = 3 toward 50.0)
+        recent = xg_perf_scores[-FORM_WINDOW:]
         k = len(recent)
         if k > 0:
             ws = [FORM_DECAY ** (k - 1 - idx) for idx in range(k)]

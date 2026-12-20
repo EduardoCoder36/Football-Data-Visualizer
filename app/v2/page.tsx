@@ -6,9 +6,67 @@ import { createClient } from '@supabase/supabase-js';
 import V2MatchCard, {
   V2MatchPrediction,
   TeamTacticalProfileV2,
+  RecentMatchResult,
 } from '@/components/models/V2MatchCard';
 
 const MODEL_VERSION = 'v2.2-dc-free';
+const DEFAULT_SEASON = '2026/2027';
+
+interface FinishedFixtureRow {
+  id: number;
+  season: string;
+  matchday: number;
+  kickoff: string;
+  status: string;
+  home_team_id: number;
+  away_team_id: number;
+  home_score: number | null;
+  away_score: number | null;
+}
+
+function getLastFiveResults(
+  fixtures: FinishedFixtureRow[],
+  teamId: number | null | undefined,
+  beforeUtcDate: string,
+  season: string | null | undefined,
+  teamNameById: Record<number, string>
+): RecentMatchResult[] {
+  if (teamId === null || teamId === undefined) return [];
+  const targetTeamId = Number(teamId);
+  const cutoffMs = Date.parse(beforeUtcDate);
+  if (!Number.isFinite(cutoffMs)) return [];
+  const targetSeason = season || DEFAULT_SEASON;
+
+  const prior = fixtures.filter((f) => {
+    if (f.season !== targetSeason) return false;
+    if (f.home_score === null || f.away_score === null) return false;
+    if (Number(f.home_team_id) !== targetTeamId && Number(f.away_team_id) !== targetTeamId) {
+      return false;
+    }
+    const kickoffMs = Date.parse(f.kickoff);
+    return Number.isFinite(kickoffMs) && kickoffMs < cutoffMs;
+  });
+
+  // fixtures are ordered oldest-to-newest by kickoff; keep the last 5 in oldest-to-newest order
+  return prior.slice(-5).map((f) => {
+    const isHome = Number(f.home_team_id) === targetTeamId;
+    const teamGoals = Number(isHome ? f.home_score : f.away_score);
+    const oppGoals = Number(isHome ? f.away_score : f.home_score);
+    const oppId = Number(isHome ? f.away_team_id : f.home_team_id);
+
+    const result: 'W' | 'D' | 'L' =
+      teamGoals > oppGoals ? 'W' : teamGoals === oppGoals ? 'D' : 'L';
+
+    return {
+      fixtureId: Number(f.id),
+      result,
+      scoreline: `${teamGoals}–${oppGoals}`,
+      opponent: teamNameById[oppId] || `Club #${oppId}`,
+      venue: isHome ? 'H' : 'A',
+      kickoff: f.kickoff,
+    };
+  });
+}
 
 const browserSupabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -23,6 +81,7 @@ const V2_PROFILE_SELECT =
 
 export default function V2DashboardPage() {
   const [v2Predictions, setV2Predictions] = useState<V2MatchPrediction[]>([]);
+  const [finishedFixtures, setFinishedFixtures] = useState<FinishedFixtureRow[]>([]);
   const [profilesById, setProfilesById] = useState<Record<number, TeamTacticalProfileV2>>({});
   const [profilesByName, setProfilesByName] = useState<Record<string, TeamTacticalProfileV2>>({});
   const [isLoadingGw, setIsLoadingGw] = useState(true);
@@ -146,7 +205,7 @@ export default function V2DashboardPage() {
 
     async function fetchFullDataset() {
       try {
-        const [v2Res, profRes] = await Promise.all([
+        const [v2Res, profRes, fixRes] = await Promise.all([
           browserSupabase
             .from('match_predictions_v2')
             .select(V2_PREDICTION_SELECT)
@@ -156,6 +215,12 @@ export default function V2DashboardPage() {
           browserSupabase
             .from('team_tactical_profiles_v2')
             .select(V2_PROFILE_SELECT),
+          browserSupabase
+            .from('fixtures')
+            .select('id, season, matchday, kickoff, status, home_team_id, away_team_id, home_score, away_score')
+            .eq('status', 'FINISHED')
+            .eq('season', DEFAULT_SEASON)
+            .order('kickoff', { ascending: true }),
         ]);
 
         if (isCancelled) return;
@@ -164,6 +229,10 @@ export default function V2DashboardPage() {
           setGwError(v2Res.error.message || 'Error fetching predictions from Supabase.');
         } else if (v2Res.data) {
           setV2Predictions(v2Res.data as V2MatchPrediction[]);
+        }
+
+        if (fixRes.data) {
+          setFinishedFixtures(fixRes.data as FinishedFixtureRow[]);
         }
 
         if (profRes.data) {
@@ -273,6 +342,22 @@ export default function V2DashboardPage() {
     };
   }, [filteredMatches, isPastRound]);
 
+  const teamNameById = useMemo(() => {
+    const map: Record<number, string> = {};
+    Object.entries(profilesById).forEach(([id, prof]) => {
+      map[Number(id)] = prof.team;
+    });
+    v2Predictions.forEach((p) => {
+      if (p.home_team_id !== null && p.home_team_id !== undefined && !map[Number(p.home_team_id)]) {
+        map[Number(p.home_team_id)] = p.home_team;
+      }
+      if (p.away_team_id !== null && p.away_team_id !== undefined && !map[Number(p.away_team_id)]) {
+        map[Number(p.away_team_id)] = p.away_team;
+      }
+    });
+    return map;
+  }, [profilesById, v2Predictions]);
+
   const isPredictionsRebuilding = !isInitialLoading && !gwError && v2Predictions.length === 0;
 
   return (
@@ -280,22 +365,11 @@ export default function V2DashboardPage() {
       <div className="relative mx-auto max-w-5xl">
         {/* Hero Section */}
         <div className="mb-8 text-center sm:text-left">
-          <div className="inline-flex items-center gap-2 rounded-full border border-brand-green-day/30 bg-brand-green-day/10 px-3 py-1 text-xs font-bold text-brand-green-day mb-4 backdrop-blur-md dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-green opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-green-day dark:bg-emerald-500" />
-            </span>
-            <span>DIXON-COLES V2 • {MODEL_VERSION.toUpperCase()}</span>
-          </div>
-
           <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-4xl lg:text-5xl leading-tight dark:text-white">
             Tactical Matchday Intelligence
           </h1>
           <p className="mt-3 max-w-3xl text-sm sm:text-base text-slate-600 leading-relaxed dark:text-neutral-400">
-            Time-decayed Dixon-Coles bivariate Poisson forecasts powered by verified{' '}
-            <strong className="text-slate-800 dark:text-neutral-200">Official FPL xG/xGA</strong>,{' '}
-            <strong className="text-slate-800 dark:text-neutral-200">Football-Data.co.uk</strong> shots &amp; corners,{' '}
-            <strong className="text-slate-800 dark:text-neutral-200">PL/CL</strong> short-rest modifiers, and live squad availability.
+            Dynamic predictions based on real-world form, player availability, and tactical style.
           </p>
         </div>
 
@@ -303,15 +377,15 @@ export default function V2DashboardPage() {
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-300/80 bg-white/95 p-12 text-center shadow-sm shadow-slate-900/[0.04] dark:border-neutral-800 dark:bg-neutral-900/30 dark:shadow-none">
             <div className="h-7 w-7 animate-spin rounded-full border-2 border-brand-green-day dark:border-emerald-500 border-t-transparent mb-3" />
             <p className="text-sm text-slate-800 dark:text-neutral-300 font-medium">
-              Loading V2 matchday predictions...
+              Loading matchday predictions...
             </p>
             <p className="text-xs text-slate-600 dark:text-neutral-500 mt-1">
-              Connecting to Supabase match predictions database
+              Fetching the latest Premier League forecasts
             </p>
           </div>
         ) : isPredictionsRebuilding ? (
           <section
-            aria-label="Predictions V2 status"
+            aria-label="Predictions status"
             className="rounded-2xl border border-slate-300/80 bg-white/95 p-8 text-center shadow-sm shadow-slate-900/[0.04] backdrop-blur-md sm:p-12 dark:border-neutral-800 dark:bg-neutral-900/60 dark:shadow-none"
           >
             <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300">
@@ -320,13 +394,11 @@ export default function V2DashboardPage() {
             </span>
 
             <h2 className="mt-4 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-              No {MODEL_VERSION} Predictions Available Yet
+              No Predictions Available Yet
             </h2>
 
             <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-neutral-400">
-              Once the automated pipeline syncs upcoming Premier League fixtures under{' '}
-              <code className="font-mono text-slate-800 dark:text-neutral-200">{MODEL_VERSION}</code>, match
-              probabilities, projected xG, and tactical clash breakdowns will appear here.
+              Once upcoming Premier League fixtures are synced, match probabilities, underlying form, and tactical matchup breakdowns will appear here.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
@@ -392,7 +464,7 @@ export default function V2DashboardPage() {
                     GW {earliestUpcomingMatchday}
                   </div>
                   <div className="text-[10px] text-slate-600 dark:text-neutral-400 mt-0.5">
-                    {MODEL_VERSION}
+                    Upcoming Round
                   </div>
                 </div>
               </div>
@@ -478,7 +550,7 @@ export default function V2DashboardPage() {
               <div className="mb-6 rounded-xl border border-sky-300/80 bg-sky-50/95 p-3.5 sm:p-4 text-xs text-sky-900 flex items-start gap-3 dark:border-sky-500/30 dark:bg-sky-950/20 dark:text-sky-200">
                 <span className="text-base" aria-hidden="true">⚡</span>
                 <div>
-                  <span className="font-bold">Dynamic Forecast Notice:</span> Probabilities and projected xG recalibrate daily using fresh FPL xG/xGA, Football-Data.co.uk shots &amp; corners, PL/CL rest windows, and squad availability snapshots. Finished matches remain locked.
+                  <span className="font-bold">Dynamic Forecast Notice:</span> Predictions update regularly as team form, player injuries, and match schedules evolve. Finished matches remain locked.
                 </div>
               </div>
             )}
@@ -524,12 +596,29 @@ export default function V2DashboardPage() {
                     profilesByName[m.away_team] ||
                     null;
 
+                  const homeRecentResults = getLastFiveResults(
+                    finishedFixtures,
+                    m.home_team_id,
+                    m.utc_date,
+                    m.season,
+                    teamNameById
+                  );
+                  const awayRecentResults = getLastFiveResults(
+                    finishedFixtures,
+                    m.away_team_id,
+                    m.utc_date,
+                    m.season,
+                    teamNameById
+                  );
+
                   return (
                     <V2MatchCard
                       key={m.id}
                       match={m}
                       homeProfile={hProfile}
                       awayProfile={aProfile}
+                      homeRecentResults={homeRecentResults}
+                      awayRecentResults={awayRecentResults}
                     />
                   );
                 })
@@ -541,7 +630,7 @@ export default function V2DashboardPage() {
                       <p className="text-xs text-slate-600 dark:text-neutral-400 mt-1 font-mono">{gwError}</p>
                     </div>
                   ) : (
-                    <p>No {MODEL_VERSION} fixtures available for Gameweek {selectedMatchday}.</p>
+                    <p>No fixtures available for Gameweek {selectedMatchday}.</p>
                   )}
                 </div>
               )}
@@ -551,10 +640,10 @@ export default function V2DashboardPage() {
 
         <footer className="mt-16 border-t border-slate-300/80 pt-8 text-center text-xs text-slate-600 space-y-2 dark:border-neutral-900 dark:text-neutral-400">
           <p>
-            Dixon-Coles V2 (<code className="font-mono text-slate-800 dark:text-neutral-300">{MODEL_VERSION}</code>) • Free Data Contract (football-data.org + Official FPL API + Football-Data.co.uk)
+            Predictions update regularly throughout the season based on underlying team performance, squad availability, and match schedules.
           </p>
           <p>
-            Rest &amp; fatigue coverage: PL + CL only. Market closing odds are strictly offline backtest benchmarks and never used as prediction features.
+            Forecasts are provided for informational and analytical purposes.
           </p>
         </footer>
       </div>
