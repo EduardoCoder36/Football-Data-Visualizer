@@ -195,7 +195,7 @@ def join_fpl_fixtures_to_db(
             unmatched.append(fid)
             continue
 
-        if not fpl_fx.get("finished"):
+        if not (fpl_fx.get("finished") or fpl_fx.get("finished_provisional")):
             unmatched.append(fid)
             continue
 
