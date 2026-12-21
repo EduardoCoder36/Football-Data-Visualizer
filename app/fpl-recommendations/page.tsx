@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { getFplRecommendationsData } from '@/lib/queries/fplRecommendations';
+import { getFplModelTeamData } from '@/lib/queries/fplModelTeam';
 import { FplRecommendationsClient } from '@/components/fpl/FplRecommendationsClient';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ const HERO_LEGEND = [
   {
     label: 'In Decline',
     action: 'Sell',
-    note: 'Cooling threat, doubts, or tough run',
+    note: 'Cooling form, doubts, or tough run',
     dotClass: 'bg-rose-600 dark:bg-rose-400',
     pillClass:
       'border-rose-700/25 bg-rose-50 text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/15 dark:text-rose-200',
@@ -39,10 +40,13 @@ const HERO_LEGEND = [
 ];
 
 export default async function FplRecommendationsPage() {
-  const payload = await getFplRecommendationsData();
+  const [payload, modelTeam] = await Promise.all([
+    getFplRecommendationsData(),
+    getFplModelTeamData(),
+  ]);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 text-slate-900 sm:px-6 lg:px-8 dark:text-neutral-100">
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 text-slate-900 sm:px-6 lg:px-8 dark:text-neutral-100">
       {/* SplitPitch Hero Card */}
       <section
         aria-label="FPL Recommendations introduction"
@@ -97,28 +101,28 @@ export default async function FplRecommendationsPage() {
           </div>
 
           {/* Editorial 3-Item Market Legend */}
-          <div className="grid shrink-0 grid-cols-1 gap-2 rounded-2xl border border-slate-200/90 bg-white/85 p-3.5 shadow-sm sm:grid-cols-3 lg:w-72 lg:grid-cols-1 dark:border-slate-800 dark:bg-brand-black/70">
+          <div className="grid shrink-0 grid-cols-1 gap-2 rounded-2xl border border-slate-200/90 bg-white/85 p-3.5 shadow-sm sm:grid-cols-3 lg:w-80 xl:w-[22rem] lg:grid-cols-1 dark:border-slate-800 dark:bg-brand-black/70">
             {HERO_LEGEND.map((item) => (
               <div
                 key={item.label}
-                className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-900/60"
+                className="flex items-start justify-between gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50/80 sm:items-center dark:hover:bg-slate-900/60"
               >
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
                   <span
                     aria-hidden="true"
-                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${item.dotClass}`}
+                    className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full sm:mt-0 ${item.dotClass}`}
                   />
                   <div className="min-w-0">
-                    <div className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                    <div className="text-xs font-extrabold leading-tight text-slate-900 dark:text-white">
                       {item.label}
                     </div>
-                    <div className="truncate text-[11px] text-slate-600 dark:text-slate-400">
+                    <div className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
                       {item.note}
                     </div>
                   </div>
                 </div>
                 <span
-                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.pillClass}`}
+                  className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.pillClass}`}
                 >
                   {item.action}
                 </span>
@@ -128,7 +132,7 @@ export default async function FplRecommendationsPage() {
         </div>
       </section>
 
-      <FplRecommendationsClient payload={payload} />
+      <FplRecommendationsClient payload={payload} modelTeam={modelTeam} />
 
       <footer className="rounded-xl border border-slate-200/80 bg-white/75 px-4 py-3 text-[11px] leading-relaxed text-slate-600 dark:border-slate-800/80 dark:bg-brand-stadium/60 dark:text-slate-400">
         <strong>Note:</strong> Picks refresh automatically after each gameweek using official

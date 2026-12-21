@@ -7,6 +7,7 @@ import { fetchRecentWorkflowRuns } from '@/lib/admin/github';
 import { fetchAllTableSnapshots } from '@/lib/admin/dbSnapshots';
 import { fetchPredictionWorkingsData } from '@/lib/admin/predictionWorkings';
 import { getFplRecommendationsData } from '@/lib/queries/fplRecommendations';
+import { getFplModelTeamData } from '@/lib/queries/fplModelTeam';
 import { AdminSignOutButton } from '@/components/admin/AdminSignOutButton';
 import { AutomationHealthSection } from '@/components/admin/AutomationHealthSection';
 import { DatabaseSnapshotsSection } from '@/components/admin/DatabaseSnapshotsSection';
@@ -40,12 +41,14 @@ export default async function AdminControlRoomPage() {
   const fetchedAtUtc = `${new Date().toISOString().slice(0, 19).replace('T', ' ')} UTC`;
   const scheduledRuns = computeNextScheduledRuns(new Date());
 
-  const [githubRuns, tableSnapshots, predictionWorkings, fplRecommendations] = await Promise.all([
-    fetchRecentWorkflowRuns(),
-    fetchAllTableSnapshots(),
-    fetchPredictionWorkingsData(),
-    getFplRecommendationsData(),
-  ]);
+  const [githubRuns, tableSnapshots, predictionWorkings, fplRecommendations, fplModelTeam] =
+    await Promise.all([
+      fetchRecentWorkflowRuns(),
+      fetchAllTableSnapshots(),
+      fetchPredictionWorkingsData(),
+      getFplRecommendationsData(),
+      getFplModelTeamData(),
+    ]);
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -87,7 +90,7 @@ export default async function AdminControlRoomPage() {
         error={predictionWorkings.error}
       />
 
-      <FplModelSection payload={fplRecommendations} />
+      <FplModelSection payload={fplRecommendations} modelTeam={fplModelTeam} />
     </main>
   );
 }

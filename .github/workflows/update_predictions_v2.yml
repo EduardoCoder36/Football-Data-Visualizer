@@ -69,6 +69,11 @@ jobs:
         run: |
           python scripts/compute_fpl_recommendations.py
 
+      - name: Step 7 - Sync SplitPitch XI Autonomous FPL Team
+        id: step_fpl_team
+        run: |
+          python scripts/sync_fpl_model_team.py
+
       - name: Write pipeline summary
         if: always()
         run: |
@@ -83,6 +88,7 @@ jobs:
             echo "| 4. Upcoming Predictions V2 | \`scripts/sync_upcoming_predictions_v2.py\` | ${{ steps.step_preds.outcome }} |"
             echo "| 5. FPL Player Telemetry & GW Logs | \`scripts/ingest_fpl_player_telemetry.py\` | ${{ steps.step_fpl_players.outcome }} |"
             echo "| 6. FPL Recommendations | \`scripts/compute_fpl_recommendations.py\` | ${{ steps.step_fpl_recs.outcome }} |"
+            echo "| 7. SplitPitch XI Model Team | \`scripts/sync_fpl_model_team.py\` | ${{ steps.step_fpl_team.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open or comment on failure alert issue
@@ -104,6 +110,7 @@ jobs:
               `- **Step 4 (Predictions):** ${{ steps.step_preds.outcome }}`,
               `- **Step 5 (FPL Players):** ${{ steps.step_fpl_players.outcome }}`,
               `- **Step 6 (FPL Recommendations):** ${{ steps.step_fpl_recs.outcome }}`,
+              `- **Step 7 (SplitPitch XI):** ${{ steps.step_fpl_team.outcome }}`,
             ].join('\n');
 
             const { data: issues } = await github.rest.issues.listForRepo({

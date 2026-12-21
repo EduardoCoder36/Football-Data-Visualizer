@@ -5,10 +5,13 @@ import {
   POSITION_PRICE_BANDS,
   PriceTier,
   RecommendationCategory,
+  safeFixed,
 } from '@/lib/queries/fplRecommendations';
+import { FplModelTeamPayload } from '@/lib/queries/fplModelTeam';
 
 interface FplModelSectionProps {
   payload: FplRecommendationsPayload;
+  modelTeam?: FplModelTeamPayload;
 }
 
 const CATEGORY_ROWS: Array<{ key: RecommendationCategory; label: string }> = [
@@ -32,7 +35,7 @@ function formatUtc(iso: string | null): string {
   return `${parsed.toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 }
 
-export function FplModelSection({ payload }: FplModelSectionProps) {
+export function FplModelSection({ payload, modelTeam }: FplModelSectionProps) {
   const matrix: Record<RecommendationCategory, Record<PriceTier, number>> = {
     rise: { cheap: 0, mid: 0, expensive: 0 },
     decline: { cheap: 0, mid: 0, expensive: 0 },
@@ -245,6 +248,161 @@ export function FplModelSection({ payload }: FplModelSectionProps) {
           {payload.errorMessage}
         </p>
       )}
+
+      {/* SplitPitch XI — Autonomous Manager Rules & State */}
+      <div className="space-y-3 border-t border-slate-200/80 pt-4 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              SplitPitch XI — Autonomous Manager Rules
+            </h3>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              Zero-human-override solver constraints, transfer EV gates, and live squad state
+              synced via <span className="font-mono">scripts/sync_fpl_model_team.py</span>.
+            </p>
+          </div>
+          {modelTeam && (
+            <span
+              className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide ${
+                modelTeam.status === 'ready'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/70 dark:bg-emerald-950/60 dark:text-emerald-200'
+                  : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-200'
+              }`}
+            >
+              {modelTeam.status === 'ready' ? 'Live' : modelTeam.status}
+            </span>
+          )}
+        </div>
+
+        {/* Live Squad State Strip */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700/80 dark:bg-slate-950/70">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Launch GW
+            </div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-white">
+              {modelTeam?.activeWeek ? `GW ${modelTeam.activeWeek.launch_gw}` : '—'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700/80 dark:bg-slate-950/70">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Active GW
+            </div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-white">
+              {modelTeam?.activeWeek
+                ? `GW ${modelTeam.activeWeek.gw} (${modelTeam.activeWeek.status})`
+                : '—'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700/80 dark:bg-slate-950/70">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Formation
+            </div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-white">
+              {modelTeam?.activeWeek ? modelTeam.activeWeek.formation : '—'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700/80 dark:bg-slate-950/70">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Bank (ITB)
+            </div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-white">
+              {modelTeam?.activeWeek ? `£${safeFixed(modelTeam.activeWeek.bank_m, 1)}m` : '—'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700/80 dark:bg-slate-950/70">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Free Transfers
+            </div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-white">
+              {modelTeam?.activeWeek ? `${modelTeam.activeWeek.free_transfers_after} FT` : '—'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700/80 dark:bg-slate-950/70">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Pts vs. FPL Avg
+            </div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-white">
+              {modelTeam?.activeWeek && modelTeam.activeWeek.cumulative_fpl_average > 0
+                ? `${modelTeam.activeWeek.cumulative_points} / ${modelTeam.activeWeek.cumulative_fpl_average}`
+                : modelTeam?.activeWeek
+                ? `${modelTeam.activeWeek.cumulative_points} / —`
+                : '—'}
+            </div>
+          </div>
+        </div>
+
+        {/* Rule Summary Cards */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 text-xs leading-relaxed text-slate-700 dark:border-slate-700/80 dark:bg-slate-950/60 dark:text-slate-300">
+            <h4 className="mb-1.5 font-bold uppercase tracking-wide text-slate-800 dark:text-slate-200">
+              Squad Solver &amp; Immutability
+            </h4>
+            <ul className="space-y-1">
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">Launch Budget:</span>{' '}
+                <span className="font-mono">£100.0m</span> (15 players:{' '}
+                <span className="font-mono">2 GK / 5 DEF / 5 MID / 3 FWD</span>, max{' '}
+                <span className="font-mono">3/club</span>).
+              </li>
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">Optimization:</span>{' '}
+                Seed cheapest eligible → greedy upgrade → 1-for-1 &amp; 2-for-2 local search over
+                5-GW projected xPts + captaincy + bench cover.
+              </li>
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">Formation &amp; C/VC:</span>{' '}
+                Exact enumeration over valid XI shapes (<span className="font-mono">1 GK, 3–5 DEF, 2–5 MID, 1–3 FWD</span>);
+                C/VC assigned strictly to top two projected starters.
+              </li>
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">No Hindsight:</span>{' '}
+                Launches cleanly at next upcoming GW. Once locked/scored, squad picks are immutable;
+                only actual GW points and auto-subs update.
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 text-xs leading-relaxed text-slate-700 dark:border-slate-700/80 dark:bg-slate-950/60 dark:text-slate-300">
+            <h4 className="mb-1.5 font-bold uppercase tracking-wide text-slate-800 dark:text-slate-200">
+              Transfers, Selling Price &amp; Scoring
+            </h4>
+            <ul className="space-y-1">
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">Free Transfers:</span>{' '}
+                <span className="font-mono">+1 FT / GW</span>, bankable up to{' '}
+                <span className="font-mono">5 FT</span>.
+              </li>
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">Selling Price Rule:</span>{' '}
+                50% of profit rounded down to <span className="font-mono">£0.1m</span>; full loss on
+                price drops.
+              </li>
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">EV / Hit Thresholds:</span>{' '}
+                Use FT at <span className="font-mono">+4.0 xPts</span> 5-GW gain (
+                <span className="font-mono">+1.5</span> if unavailable); take{' '}
+                <span className="font-mono">-4 hit</span> only at{' '}
+                <span className="font-mono">+8.0 xPts</span> healthy or{' '}
+                <span className="font-mono">+4.0</span> forced (<span className="font-mono">avail = 0</span>).
+              </li>
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">Official Scoring:</span>{' '}
+                Captain 2× with VC fallback, formation-safe auto-subs in bench priority order,
+                tracked against <span className="font-mono">events[].average_entry_score</span> in
+                both <span className="font-mono">public</span> &amp;{' '}
+                <span className="font-mono">dev</span> schemas.
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {modelTeam?.errorMessage && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-mono text-[11px] text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-200">
+            {modelTeam.errorMessage}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

@@ -8,14 +8,26 @@ import {
   PriceTier,
   RecommendationCategory,
 } from '@/lib/queries/fplRecommendations';
+import { FplModelTeamPayload } from '@/lib/queries/fplModelTeam';
 import { FplRecommendationCard } from './FplRecommendationCard';
+import { FplFeatureCorner } from './FplFeatureCorner';
+import { SplitPitchXiPanel } from './SplitPitchXiPanel';
 
-const CATEGORY_META: Array<{
-  key: RecommendationCategory;
+type ActiveTab = 'overview' | RecommendationCategory;
+
+const TAB_META: Array<{
+  key: ActiveTab;
   label: string;
   subtitle: string;
   activeClass: string;
 }> = [
+  {
+    key: 'overview',
+    label: 'Overview',
+    subtitle: 'Weekly spotlight picks alongside our autonomous £100m SplitPitch XI squad.',
+    activeClass:
+      'border-brand-cyan-day bg-brand-cyan-day text-white shadow-sm dark:border-brand-cyan dark:bg-brand-cyan dark:text-brand-black',
+  },
   {
     key: 'rise',
     label: 'On the Rise',
@@ -64,10 +76,11 @@ const TIER_HEADINGS: Record<PriceTier, string> = {
 
 export interface FplRecommendationsClientProps {
   payload: FplRecommendationsPayload;
+  modelTeam: FplModelTeamPayload;
 }
 
-export function FplRecommendationsClient({ payload }: FplRecommendationsClientProps) {
-  const [activeCategory, setActiveCategory] = useState<RecommendationCategory>('rise');
+export function FplRecommendationsClient({ payload, modelTeam }: FplRecommendationsClientProps) {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [tierFilter, setTierFilter] = useState<'all' | PriceTier>('all');
   const [posFilter, setPosFilter] = useState<'all' | FplPosition>('all');
 
@@ -80,13 +93,14 @@ export function FplRecommendationsClient({ payload }: FplRecommendationsClientPr
   }, [payload.recommendations]);
 
   const filteredRows = useMemo(() => {
+    if (activeTab === 'overview') return [];
     return payload.recommendations.filter((r) => {
-      if (r.category !== activeCategory) return false;
+      if (r.category !== activeTab) return false;
       if (tierFilter !== 'all' && r.price_tier !== tierFilter) return false;
       if (posFilter !== 'all' && r.position !== posFilter) return false;
       return true;
     });
-  }, [payload.recommendations, activeCategory, tierFilter, posFilter]);
+  }, [payload.recommendations, activeTab, tierFilter, posFilter]);
 
   const groupedByTier = useMemo(() => {
     const map: Record<PriceTier, FplRecommendationRow[]> = { cheap: [], mid: [], expensive: [] };
@@ -99,7 +113,23 @@ export function FplRecommendationsClient({ payload }: FplRecommendationsClientPr
     return map;
   }, [filteredRows]);
 
-  const currentMeta = CATEGORY_META.find((c) => c.key === activeCategory) || CATEGORY_META[0];
+  const currentMeta = TAB_META.find((c) => c.key === activeTab) || TAB_META[0];
+
+  const handleViewAll = (category: RecommendationCategory) => {
+    setActiveTab(category);
+    setTierFilter('all');
+    setPosFilter('all');
+  };
+
+  const handleSelectPick = (
+    category: RecommendationCategory,
+    tier: PriceTier,
+    position: FplPosition
+  ) => {
+    setActiveTab(category);
+    setTierFilter(tier);
+    setPosFilter(position);
+  };
 
   if (payload.status !== 'ready') {
     const heading =
@@ -130,41 +160,43 @@ export function FplRecommendationsClient({ payload }: FplRecommendationsClientPr
 
   return (
     <div className="space-y-6">
-      {/* Controls Card */}
+      {/* Top Navigation & Controls Card */}
       <section
         aria-label="Filter FPL recommendations"
         className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm shadow-sky-950/[0.04] backdrop-blur-md sm:p-5 dark:border-slate-800/90 dark:bg-brand-stadium/95 dark:shadow-black/30"
       >
-        {/* Category Tabs */}
+        {/* 4 Top Tabs: Overview | On the Rise | In Decline | Long Shots */}
         <div
           role="tablist"
-          aria-label="Recommendation categories"
-          className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+          aria-label="Recommendation views"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-4"
         >
-          {CATEGORY_META.map((tab) => {
-            const isActive = activeCategory === tab.key;
+          {TAB_META.map((tab) => {
+            const isActive = activeTab === tab.key;
+            const badgeValue =
+              tab.key === 'overview' ? 9 : countsByCategory[tab.key];
             return (
               <button
                 key={tab.key}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setActiveCategory(tab.key)}
-                className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-left text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-day dark:focus-visible:ring-brand-cyan ${
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-day dark:focus-visible:ring-brand-cyan ${
                   isActive
                     ? tab.activeClass
                     : 'border-slate-300/80 bg-slate-50/90 text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-brand-black/60 dark:text-slate-200 dark:hover:bg-slate-800/80'
                 }`}
               >
-                <span>{tab.label}</span>
+                <span className="truncate">{tab.label}</span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-xs font-extrabold ${
+                  className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-xs font-extrabold ${
                     isActive
                       ? 'bg-black/15 text-current dark:bg-black/20'
                       : 'bg-slate-200/90 text-slate-800 dark:bg-slate-800 dark:text-slate-200'
                   }`}
                 >
-                  {countsByCategory[tab.key]}
+                  {badgeValue}
                 </span>
               </button>
             );
@@ -175,52 +207,64 @@ export function FplRecommendationsClient({ payload }: FplRecommendationsClientPr
           {currentMeta.subtitle}
         </p>
 
-        {/* Price Tier + Position Filters */}
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-200/80 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by price tier">
-            {TIER_OPTIONS.map((opt) => {
-              const active = tierFilter === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setTierFilter(opt.key)}
-                  className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:focus-visible:ring-brand-green ${
-                    active
-                      ? 'border-brand-cyan-day bg-brand-cyan-day/12 text-brand-cyan-day dark:border-brand-cyan dark:bg-brand-cyan/15 dark:text-brand-cyan'
-                      : 'border-slate-300/80 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-brand-black/50 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* Price Tier + Position Filters (category tabs only) */}
+        {activeTab !== 'overview' && (
+          <div className="mt-4 flex flex-col gap-3 border-t border-slate-200/80 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by price tier">
+              {TIER_OPTIONS.map((opt) => {
+                const active = tierFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setTierFilter(opt.key)}
+                    className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:focus-visible:ring-brand-green ${
+                      active
+                        ? 'border-brand-cyan-day bg-brand-cyan-day/12 text-brand-cyan-day dark:border-brand-cyan dark:bg-brand-cyan/15 dark:text-brand-cyan'
+                        : 'border-slate-300/80 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-brand-black/50 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by position">
-            {POS_OPTIONS.map((opt) => {
-              const active = posFilter === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setPosFilter(opt.key)}
-                  className={`rounded-full border px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:focus-visible:ring-brand-green ${
-                    active
-                      ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-brand-black'
-                      : 'border-slate-300/80 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-brand-black/50 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by position">
+              {POS_OPTIONS.map((opt) => {
+                const active = posFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setPosFilter(opt.key)}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:focus-visible:ring-brand-green ${
+                      active
+                        ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-brand-black'
+                        : 'border-slate-300/80 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-brand-black/50 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
-      {/* Results */}
-      {filteredRows.length === 0 ? (
+      {/* Active View */}
+      {activeTab === 'overview' ? (
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          <FplFeatureCorner
+            recommendations={payload.recommendations}
+            asOfGw={payload.asOfGw}
+            onViewAll={handleViewAll}
+            onSelectPick={handleSelectPick}
+          />
+          <SplitPitchXiPanel modelTeam={modelTeam} />
+        </div>
+      ) : filteredRows.length === 0 ? (
         <section className="rounded-2xl border border-slate-200/90 bg-white/90 p-8 text-center shadow-sm dark:border-slate-800/90 dark:bg-brand-stadium/90">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
             No players match the selected tier and position filters in{' '}
