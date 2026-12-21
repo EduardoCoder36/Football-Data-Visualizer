@@ -59,6 +59,16 @@ jobs:
         run: |
           python scripts/sync_upcoming_predictions_v2.py
 
+      - name: Step 5 - Ingest Official FPL Player Telemetry & GW Logs
+        id: step_fpl_players
+        run: |
+          python scripts/ingest_fpl_player_telemetry.py
+
+      - name: Step 6 - Compute FPL Recommendations (2026/27 Scoring & DefCon)
+        id: step_fpl_recs
+        run: |
+          python scripts/compute_fpl_recommendations.py
+
       - name: Write pipeline summary
         if: always()
         run: |
@@ -71,6 +81,8 @@ jobs:
             echo "| 2. Football-Data.co.uk CSV | \`scripts/ingest_football_data_uk.py\` | ${{ steps.step_csv.outcome }} |"
             echo "| 3. Tactical Profiles V2 | \`scripts/compute_tactical_profiles_v2.py\` | ${{ steps.step_profiles.outcome }} |"
             echo "| 4. Upcoming Predictions V2 | \`scripts/sync_upcoming_predictions_v2.py\` | ${{ steps.step_preds.outcome }} |"
+            echo "| 5. FPL Player Telemetry & GW Logs | \`scripts/ingest_fpl_player_telemetry.py\` | ${{ steps.step_fpl_players.outcome }} |"
+            echo "| 6. FPL Recommendations | \`scripts/compute_fpl_recommendations.py\` | ${{ steps.step_fpl_recs.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open or comment on failure alert issue
@@ -90,6 +102,8 @@ jobs:
               `- **Step 2 (CSV):** ${{ steps.step_csv.outcome }}`,
               `- **Step 3 (Profiles):** ${{ steps.step_profiles.outcome }}`,
               `- **Step 4 (Predictions):** ${{ steps.step_preds.outcome }}`,
+              `- **Step 5 (FPL Players):** ${{ steps.step_fpl_players.outcome }}`,
+              `- **Step 6 (FPL Recommendations):** ${{ steps.step_fpl_recs.outcome }}`,
             ].join('\n');
 
             const { data: issues } = await github.rest.issues.listForRepo({

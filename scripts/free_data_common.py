@@ -137,12 +137,17 @@ def upsert_supabase_rows(
     *,
     on_conflict: str,
     chunk_size: int = 200,
+    schema: str = "public",
 ) -> int:
-    """Upsert rows into a public Supabase table via PostgREST."""
+    """Upsert rows into a Supabase table via PostgREST."""
     if not rows:
         return 0
     url, key = get_supabase_config()
-    headers = _supabase_headers(key, {"Prefer": "resolution=merge-duplicates,return=minimal"})
+    extra = {"Prefer": "resolution=merge-duplicates,return=minimal"}
+    if schema != "public":
+        extra["Content-Profile"] = schema
+        extra["Accept-Profile"] = schema
+    headers = _supabase_headers(key, extra)
     endpoint = f"{url}/rest/v1/{table}?on_conflict={requests.utils.quote(on_conflict, safe=',')}"
     written = 0
     for i in range(0, len(rows), chunk_size):
@@ -151,6 +156,92 @@ def upsert_supabase_rows(
         resp.raise_for_status()
         written += len(chunk)
     return written
+
+
+def fetch_supabase_table(
+    table: str,
+    query: str = "select=*&limit=1000",
+    *,
+    schema: str = "public",
+    page_size: int = 1000,
+    fetch_all: bool = False,
+) -> List[Dict[str, Any]]:
+    """Fetch rows from a Supabase table via PostgREST with optional pagination."""
+    url, key = get_supabase_config()
+    extra: Dict[str, str] = {}
+    if schema != "public":
+        extra["Accept-Profile"] = schema
+    if not fetch_all:
+        resp = fetch_with_retry(
+            f"{url}/rest/v1/{table}?{query}",
+            headers=_supabase_headers(key, extra),
+        )
+        return resp.json()
+
+    results: List[Dict[str, Any]] = []
+    offset = 0
+    while True:
+        paged_headers = _supabase_headers(
+            key,
+            {**extra, "Range-Unit": "items", "Range": f"{offset}-{offset + page_size - 1}"},
+        )
+        resp = fetch_with_retry(
+            f"{url}/rest/v1/{table}?{query}",
+            headers=paged_headers,
+        )
+        batch = resp.json()
+        if not batch:
+            break
+        results.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return results
+
+
+def delete_supabase_rows(
+    table: str,
+    match_params: Dict[str, Any],
+    *,
+    schema: str = "public",
+) -> None:
+    """Delete matching rows from a Supabase table via PostgREST."""
+    url, key = get_supabase_config()
+    query = "&".join(
+        f"{k}=eq.{requests.utils.quote(str(v), safe='')}" for k, v in match_params.items()
+    )
+    extra = {"Prefer": "return=minimal"}
+    if schema != "public":
+        extra["Content-Profile"] = schema
+        extra["Accept-Profile"] = schema
+    resp = requests.delete(
+        f"{url}/rest/v1/{table}?{query}",
+        headers=_supabase_headers(key, extra),
+        timeout=30,
+    )
+    resp.raise_for_status()
+
+
+def table_exists_in_supabase(table: str, *, schema: str = "public") -> bool:
+    """Return True if the table is exposed in PostgREST for the given schema."""
+    url, key = get_supabase_config()
+    extra: Dict[str, str] = {}
+    if schema != "public":
+        extra["Accept-Profile"] = schema
+    resp = requests.get(
+        f"{url}/rest/v1/{table}?select=*&limit=1",
+        headers=_supabase_headers(key, extra),
+        timeout=15,
+    )
+    if resp.status_code == 200:
+        return True
+    if resp.status_code in (404,):
+        return False
+    # PostgREST returns 404 PGRST205 when table is missing, occasionally 400/406
+    body = resp.text or ""
+    if "PGRST205" in body or "Could not find the table" in body:
+        return False
+    return resp.status_code == 200
 
 
 def patch_supabase_row(
