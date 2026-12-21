@@ -245,7 +245,7 @@ export async function getFplModelTeamData(
       .from('fpl_model_team_weeks')
       .select('*')
       .eq('season', season)
-      .order('gw', { ascending: false });
+      .order('gw', { ascending: true });
 
     if (weeksErr) {
       if (isMissingTableError(weeksErr)) {
@@ -286,7 +286,7 @@ export async function getFplModelTeamData(
       };
     }
 
-    const activeWeek = weeks[0];
+    const activeWeek = weeks[weeks.length - 1];
 
     const [picksRes, txRes] = await Promise.all([
       supabase

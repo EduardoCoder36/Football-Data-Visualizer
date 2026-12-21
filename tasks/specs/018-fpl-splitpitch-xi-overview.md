@@ -100,3 +100,15 @@ Feature: FPL Recommendations Pass 2 (Overview Split-Screen, 3x3 Feature Corner &
     Given an authenticated admin views "/admin"
     Then FplModelSection displays the "SplitPitch XI — Autonomous Manager Rules" subsection with constraints, EV thresholds, and current squad metadata
 ```
+
+---
+
+## Pass 2.1 Addendum: Overview Polish (Left-Column Balance & Label Fixes)
+- **Season Tracker & How the Bot Plays (`components/fpl/SplitPitchTrackerCard.tsx`):** Added beneath `Feature Corner` inside the `Overview` tab's left column (`lg:items-stretch` with `flex-1 justify-between` when `SplitPitch XI` is ready) so both split-screen halves align cleanly (`0px` bottom diff on desktop) with zero blank stadium backdrop.
+  - **Chronological History Query (`lib/queries/fplModelTeam.ts`):** Updated `fpl_model_team_weeks` ordering to `gw ASC` (keeping `activeWeek` as `weeks[weeks.length - 1]`, `force-dynamic`, and `cache: 'no-store'`).
+  - **Launch & Scored States:** Displays the GW 17 launch scoreboard (`SplitPitch XI: 0` vs `FPL Avg: 0`), `GW {gw} · Pending kickoff` row, and 1-line note before the first gameweek finishes; switches to cumulative summary, inline SVG head-to-head bars (last 8 scored GWs), and a recent-GW breakdown table (`GW`, `SplitPitch`, `FPL Avg`, `+/- Diff`) once 1+ gameweeks are scored.
+  - **How the Bot Plays:** 4 concise plain-English rules (`Real FPL rules`, `Zero human input`, `Disciplined transfers`, `Locked before kickoff`) with `bg-brand-green-day/10` step badges.
+- **Label Fixes:**
+  - `components/fpl/FplFeatureCorner.tsx`: Top-right badge now uses `activeGw` (falling back to `as_of_gw + 1`), rendering `GW 17 Spotlight` to match `ACTIVE GW: GW 17` while keeping spotlight selection seeded by `as_of_gw`.
+  - `components/fpl/SplitPitchXiPanel.tsx`: Renamed `FREE TRANS.` stat strip label to `TRANSFERS` (value unchanged) and fixed `dark:bg-slate-950/92` → `dark:bg-slate-950/95` so starter price strips render with full WCAG AA contrast in Dark Mode.
+- **Guardrails Preserved:** Zero DDL/SQL migrations, zero Python pipeline changes, untouched mobile 5-midfielder 3+2 pitch layout, and zero forbidden jargon across public copy.

@@ -11,6 +11,7 @@ import {
 import { FplModelTeamPayload } from '@/lib/queries/fplModelTeam';
 import { FplRecommendationCard } from './FplRecommendationCard';
 import { FplFeatureCorner } from './FplFeatureCorner';
+import { SplitPitchTrackerCard } from './SplitPitchTrackerCard';
 import { SplitPitchXiPanel } from './SplitPitchXiPanel';
 
 type ActiveTab = 'overview' | RecommendationCategory;
@@ -114,6 +115,9 @@ export function FplRecommendationsClient({ payload, modelTeam }: FplRecommendati
   }, [filteredRows]);
 
   const currentMeta = TAB_META.find((c) => c.key === activeTab) || TAB_META[0];
+  const activeGw =
+    modelTeam.activeWeek?.gw ??
+    (payload.asOfGw !== null ? Math.min(38, payload.asOfGw + 1) : null);
 
   const handleViewAll = (category: RecommendationCategory) => {
     setActiveTab(category);
@@ -255,13 +259,25 @@ export function FplRecommendationsClient({ payload, modelTeam }: FplRecommendati
 
       {/* Active View */}
       {activeTab === 'overview' ? (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-          <FplFeatureCorner
-            recommendations={payload.recommendations}
-            asOfGw={payload.asOfGw}
-            onViewAll={handleViewAll}
-            onSelectPick={handleSelectPick}
-          />
+        <div
+          className={`grid grid-cols-1 gap-6 lg:grid-cols-2 ${
+            modelTeam.status === 'ready' ? 'lg:items-stretch' : 'items-start'
+          }`}
+        >
+          <div className="flex flex-col gap-6">
+            <FplFeatureCorner
+              recommendations={payload.recommendations}
+              asOfGw={payload.asOfGw}
+              activeGw={activeGw}
+              onViewAll={handleViewAll}
+              onSelectPick={handleSelectPick}
+            />
+            <SplitPitchTrackerCard
+              modelTeam={modelTeam}
+              fallbackGw={activeGw}
+              className="flex-1 justify-between"
+            />
+          </div>
           <SplitPitchXiPanel modelTeam={modelTeam} />
         </div>
       ) : filteredRows.length === 0 ? (

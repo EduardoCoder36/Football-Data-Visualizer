@@ -139,6 +139,7 @@ export function selectFeatureCornerPicks(
 export interface FplFeatureCornerProps {
   recommendations: FplRecommendationRow[];
   asOfGw: number | null;
+  activeGw?: number | null;
   onViewAll: (category: RecommendationCategory) => void;
   onSelectPick: (
     category: RecommendationCategory,
@@ -150,6 +151,7 @@ export interface FplFeatureCornerProps {
 export function FplFeatureCorner({
   recommendations,
   asOfGw,
+  activeGw,
   onViewAll,
   onSelectPick,
 }: FplFeatureCornerProps) {
@@ -157,6 +159,8 @@ export function FplFeatureCorner({
     () => selectFeatureCornerPicks(recommendations, asOfGw),
     [recommendations, asOfGw]
   );
+
+  const spotlightGw = activeGw ?? (asOfGw !== null ? Math.min(38, asOfGw + 1) : null);
 
   return (
     <section
@@ -172,9 +176,9 @@ export function FplFeatureCorner({
           >
             Feature Corner
           </h2>
-          {asOfGw !== null && (
+          {spotlightGw !== null && (
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              GW {asOfGw} Spotlight
+              GW {spotlightGw} Spotlight
             </span>
           )}
         </div>

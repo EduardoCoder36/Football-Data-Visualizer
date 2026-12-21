@@ -62,7 +62,7 @@ function PlayerPitchToken({
       </div>
 
       {/* Nameplate */}
-      <div className="-mt-1 w-full overflow-hidden rounded-lg border border-slate-900/20 bg-white/95 text-center shadow-sm dark:border-slate-700 dark:bg-slate-950/92">
+      <div className="-mt-1 w-full overflow-hidden rounded-lg border border-slate-900/20 bg-white/95 text-center shadow-sm dark:border-slate-700 dark:bg-slate-950/95">
         <div className="truncate bg-slate-900 px-1 py-0.5 text-[10px] font-extrabold leading-tight text-white dark:bg-slate-800">
           {pick.web_name}
         </div>
@@ -272,7 +272,7 @@ export function SplitPitchXiPanel({ modelTeam }: SplitPitchXiPanelProps) {
 
         <div className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-2 py-2 text-center dark:border-slate-800 dark:bg-brand-black/60">
           <dt className="text-[9.5px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Free Trans.
+            Transfers
           </dt>
           <dd className="mt-0.5 font-mono text-xs font-black text-slate-900 dark:text-white">
             {week.free_transfers_after} FT
