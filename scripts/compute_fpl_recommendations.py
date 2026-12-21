@@ -26,6 +26,7 @@ import argparse
 import json
 import math
 import sys
+import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -443,44 +444,66 @@ def compute_player_metrics(
     }
 
 
-def _next_fix_label(m: Dict[str, Any]) -> str:
-    fxs = m["upcoming_fixtures_json"][:3]
-    if not fxs:
-        return "upcoming fixtures"
-    return ", ".join(f"{f['opponent_tla']} ({'H' if f['is_home'] else 'A'})" for f in fxs)
+def _pick_variant(player_id: int, variants: Sequence[str]) -> str:
+    """Deterministically select a varied plain-English template per player."""
+    return variants[abs(player_id) % len(variants)]
+
+
+def _fixture_tone(m: Dict[str, Any]) -> str:
+    """Qualitative description of upcoming fixtures without repeating team codes."""
+    fxs = m["upcoming_fixtures_json"]
+    home_count = sum(1 for fx in fxs if fx.get("is_home"))
+    ease = m["fixture_ease_score"]
+    if ease >= 60.0:
+        if home_count >= 3:
+            return "a friendly run of home fixtures"
+        return "a kind stretch of upcoming fixtures"
+    if ease >= 48.0:
+        if home_count >= 3:
+            return "a balanced schedule skewed toward home games"
+        return "a steady run of playable fixtures"
+    return "a trickier run of matches"
 
 
 def _score_decline(m: Dict[str, Any]) -> Tuple[float, str]:
     """Score widely-owned players (>8.0%) showing warning signs."""
     reasons: List[Tuple[float, str]] = []
     score = 0.0
+    pid = _safe_int(m["fpl_player_id"])
 
     # 1. Injury / suspension / doubt flag
-    if m["status"] in ("i", "s", "n") or (m["chance_of_playing_next_round"] is not None and m["chance_of_playing_next_round"] <= 50):
+    if m["status"] in ("i", "s", "n") or (
+        m["chance_of_playing_next_round"] is not None
+        and m["chance_of_playing_next_round"] <= 50
+    ):
         c = 4.2
         score += c
-        news_txt = m["news"] if m["news"] else f"flagged ({m['status']})"
-        reasons.append((c, f"Availability concern: {news_txt}"))
-    elif m["status"] == "d" or (m["chance_of_playing_next_round"] is not None and m["chance_of_playing_next_round"] <= 75):
+        # injury / suspension flag
+        reasons.append((c, "injury"))
+    elif m["status"] == "d" or (
+        m["chance_of_playing_next_round"] is not None
+        and m["chance_of_playing_next_round"] <= 75
+    ):
         c = 2.4
         score += c
-        reasons.append((c, f"Doubtful ({m['chance_of_playing_next_round']}% chance)"))
+        # doubtful flag
+        reasons.append((c, "doubt"))
 
     # 2. Minutes / rotation drop
     if m["minutes_drop"] >= 18.0:
         c = _clamp(m["minutes_drop"] / 15.0, 0.8, 3.2)
         score += c
-        reasons.append((c, f"Minutes dropped to {m['rolling_minutes_avg']:.0f}/GW (was {m['season_minutes_avg']:.0f})"))
+        reasons.append((c, "minutes_drop"))
     elif m["rolling_minutes_avg"] < 55.0:
         c = _clamp((60.0 - m["rolling_minutes_avg"]) / 18.0, 0.6, 2.6)
         score += c
-        reasons.append((c, f"Limited to {m['rolling_minutes_avg']:.0f} min/GW across last 5"))
+        reasons.append((c, "low_minutes"))
 
     # 3. Falling underlying xGI/90
     if m["xgi_trend_delta"] < -0.05 and m["position"] != "GK":
         c = _clamp(abs(m["xgi_trend_delta"]) * 6.5, 0.5, 3.2)
         score += c
-        reasons.append((c, f"xGI/90 dipped to {m['rolling_xgi_p90']:.2f} ({m['xgi_trend_delta']:+.2f} vs baseline)"))
+        reasons.append((c, "cooling_threat"))
 
     # 4. Unsustainable finishing overperformance (Goals >> xG, both absolute & relative)
     xg_denom = max(m["season_xg"], 0.8)
@@ -491,28 +514,105 @@ def _score_decline(m: Dict[str, Any]) -> Tuple[float, str]:
     ):
         c = _clamp((m["goals_minus_xg"] - 1.2) * 1.05, 0.7, 3.0)
         score += c
-        reasons.append((c, f"Scoring {m['goals_minus_xg']:+.1f} goals above xG (regression risk)"))
+        reasons.append((c, "hot_finishing"))
 
     # 5. Negative fixture swing (low fixture_ease_score from match_predictions_v2)
     if m["fixture_ease_score"] < 46.0:
         c = _clamp((48.0 - m["fixture_ease_score"]) / 11.0, 0.5, 2.8)
         score += c
-        reasons.append((c, f"Tough next run ({_next_fix_label(m)})"))
+        reasons.append((c, "tough_run"))
 
     # 6. Weak absolute upcoming xPts (avoid penalizing £15m premiums solely on pts/£m ratio)
     xpts_floor = 13.0 if m["position"] == "GK" else 15.5
     if m["projected_xpts_next5"] < xpts_floor:
         c = _clamp((xpts_floor - m["projected_xpts_next5"]) * 0.28, 0.4, 2.4)
         score += c
-        reasons.append((c, f"Low {m['projected_xpts_next5']:.1f} xPts outlook over next 5"))
+        reasons.append((c, "low_outlook"))
 
     reasons.sort(key=lambda x: x[0], reverse=True)
-    if reasons:
-        headline = ". ".join(r[1] for r in reasons[:2]) + "."
+    primary = reasons[0][1] if reasons else "trailing"
+    secondary = reasons[1][1] if len(reasons) > 1 else ""
+
+    if primary == "injury":
+        headline = _pick_variant(
+            pid,
+            (
+                "Availability is a major concern right now—worth moving on while value holds.",
+                "Sidelined or heavily limited for now, making this a clean spot to sell and reinvest.",
+                "Fitness setbacks have knocked him off course—better options are ready to step straight in.",
+            ),
+        )
+    elif primary == "doubt":
+        if secondary == "tough_run":
+            headline = "Carrying a fitness doubt right before a tough run—an easy transfer out if you need cover."
+        else:
+            headline = _pick_variant(
+                pid,
+                (
+                    "Questionable fitness clouds his short-term outlook, so consider pivoting to a safer starter.",
+                    "Not guaranteed to start while nursing a knock—hard to trust as a hold this week.",
+                ),
+            )
+    elif primary in ("minutes_drop", "low_minutes"):
+        if secondary == "tough_run":
+            headline = "Minutes have dipped just as the schedule turns nasty—time to look elsewhere."
+        elif secondary == "cooling_threat":
+            headline = "Playing time and attacking threat have both faded recently—worth stepping aside."
+        else:
+            headline = _pick_variant(
+                pid,
+                (
+                    "Minutes have dried up lately, leaving too much value sitting on the bench.",
+                    "No longer locking down ninety minutes a week—rotation risk is eating into returns.",
+                    "Recent playing time has slipped sharply, making it smart to move on before prices drop.",
+                ),
+            )
+    elif primary == "cooling_threat":
+        if secondary == "tough_run":
+            headline = "Attacking output has cooled off right before a difficult spell—tough case to hold."
+        elif secondary == "hot_finishing":
+            headline = "Chances have thinned out after a lucky finishing streak—regression risk is building."
+        else:
+            headline = _pick_variant(
+                pid,
+                (
+                    "Goal threat has noticeably cooled in recent weeks—better momentum lies elsewhere.",
+                    "Not getting into the same dangerous positions lately, putting returns at risk.",
+                    "Creative and shooting numbers have flattened out—sensible candidate to bank funds from.",
+                ),
+            )
+    elif primary == "hot_finishing":
+        if secondary == "tough_run":
+            headline = "Recent goals have outpaced the chances created, and tougher defences are up next."
+        else:
+            headline = _pick_variant(
+                pid,
+                (
+                    "Clinical finishing has masked modest chances—hard to count on that hot streak continuing.",
+                    "Goals have come well ahead of underlying chances, making him a classic sell-high candidate.",
+                    "Overperforming his recent look-ins—worth cashing in before returns cool back down.",
+                ),
+            )
+    elif primary == "tough_run":
+        if secondary == "cooling_threat":
+            headline = "Form has dipped heading into a brutal stretch of games—good moment to pivot."
+        else:
+            headline = _pick_variant(
+                pid,
+                (
+                    "A demanding fixture run caps his short-term ceiling—easy spot to rotate funds.",
+                    "Facing much stiffer opposition ahead, so other picks offer a smoother path to points.",
+                    "The schedule swings sharply against him from here—sensible time to hop off the ride.",
+                ),
+            )
     else:
-        headline = (
-            f"Projected {m['projected_xpts_next5']:.1f} xPts over the next 5 ({_next_fix_label(m)}), "
-            f"trailing cheaper alternatives."
+        headline = _pick_variant(
+            pid,
+            (
+                "Short-term outlook trails similar-priced rivals—solid candidate to upgrade this week.",
+                "Quiet upside over the next few weeks leaves better value sitting elsewhere in this bracket.",
+                "Momentum has stalled compared with peers, making this a practical spot to cash out.",
+            ),
         )
     return round(score, 3), headline
 
@@ -520,6 +620,7 @@ def _score_decline(m: Dict[str, Any]) -> Tuple[float, str]:
 def _score_rise(m: Dict[str, Any]) -> Tuple[float, str]:
     """Score reliable, rising assets backed by underlying metrics and fixtures."""
     pos = m["position"]
+    pid = _safe_int(m["fpl_player_id"])
     val_ratio = m["projected_xpts_next5"] / max(4.0, m["price_m"])
 
     trend_boost = _clamp(m["xgi_trend_delta"] * 5.2, -0.8, 3.2) if pos != "GK" else 0.0
@@ -540,38 +641,81 @@ def _score_rise(m: Dict[str, Any]) -> Tuple[float, str]:
     overperf_pen = max(0.0, (m["goals_minus_xg"] - 2.0) * 0.45) if pos != "GK" else 0.0
 
     score = xpts_component + trend_boost + defcon_boost + gk_boost + fix_boost + mins_stability + bps_component + val_bonus - overperf_pen
+    fx_tone = _fixture_tone(m)
+    nailed = m["rolling_minutes_avg"] >= 80.0
 
     if pos == "GK":
-        rationale = (
-            f"Projects {m['projected_xpts_next5']:.1f} xPts with {m['avg_cs_prob']*100:.0f}% avg CS odds "
-            f"and {m['saves_p90']:.1f} saves/90 across {_next_fix_label(m)}."
-        )
-    elif pos == "DEF":
-        if m["rolling_defcon_hit_rate"] >= 0.35:
-            rationale = (
-                f"Hit DefCon (+2) in {m['rolling_defcon_hit_rate']*100:.0f}% of last 5, "
-                f"with {m['avg_cs_prob']*100:.0f}% avg CS odds facing {_next_fix_label(m)}."
+        if m["avg_cs_prob"] >= 0.32:
+            rationale = _pick_variant(
+                pid,
+                (
+                    f"Commanding clean-sheet odds behind a steady defence with {fx_tone}.",
+                    f"Safe weekly starter with strong shutout potential entering {fx_tone}.",
+                    f"One of the sturdiest defensive platforms around as his team faces {fx_tone}.",
+                ),
             )
         else:
-            rationale = (
-                f"Strong {m['projected_xpts_next5']:.1f} xPts projection ({m['rolling_xgi_p90']:.2f} xGI/90) "
-                f"backed by {m['avg_cs_prob']*100:.0f}% avg CS odds vs {_next_fix_label(m)}."
+            rationale = _pick_variant(
+                pid,
+                (
+                    f"Busy shot-stopper racking up reliable save points with {fx_tone}.",
+                    f"Locked-in number one blending save volume with clean-sheet upside into {fx_tone}.",
+                    f"Consistent glovework keeps his floor high heading into {fx_tone}.",
+                ),
+            )
+    elif pos == "DEF":
+        if m["rolling_defcon_hit_rate"] >= 0.55:
+            rationale = _pick_variant(
+                pid,
+                (
+                    f"Regularly earns the defensive bonus and plays near-full games into {fx_tone}.",
+                    f"A rock-solid floor thanks to frequent defensive bonus returns and nailed minutes.",
+                    f"Stacks defensive actions week after week, adding clean-sheet upside for {fx_tone}.",
+                ),
+            )
+        elif m["xgi_trend_delta"] >= 0.06:
+            rationale = _pick_variant(
+                pid,
+                (
+                    f"Getting forward with real threat lately while facing {fx_tone}.",
+                    f"Lively attacking outlet from the back paired with clean-sheet promise ahead.",
+                ),
+            )
+        else:
+            rationale = _pick_variant(
+                pid,
+                (
+                    f"Trusted starter backed by strong shutout chances heading into {fx_tone}.",
+                    f"Steady minutes and defensive solidity make him a sharp buy for {fx_tone}.",
+                    f"Well-placed for clean sheets and bonus points across {fx_tone}.",
+                ),
             )
     else:
         if m["xgi_trend_delta"] >= 0.08:
-            rationale = (
-                f"Underlying xGI/90 climbed to {m['rolling_xgi_p90']:.2f} ({m['xgi_trend_delta']:+.2f} vs baseline), "
-                f"facing {_next_fix_label(m)} for {m['projected_xpts_next5']:.1f} xPts."
+            rationale = _pick_variant(
+                pid,
+                (
+                    f"Strong recent goal threat with {'nailed minutes' if nailed else 'growing involvement'} heading into {fx_tone}.",
+                    f"Attacking form is surging right on cue for {fx_tone}.",
+                    f"Seeing plenty of quality chances lately and looks primed to haul across {fx_tone}.",
+                ),
             )
         elif pos == "MID" and m["rolling_defcon_hit_rate"] >= 0.35:
-            rationale = (
-                f"DefCon floor ({m['rolling_defcon_hit_rate']*100:.0f}% hit-rate) plus "
-                f"{m['rolling_xgi_p90']:.2f} xGI/90 heading into {_next_fix_label(m)}."
+            rationale = _pick_variant(
+                pid,
+                (
+                    f"Blends steady defensive bonus points with lively attacking upside into {fx_tone}.",
+                    f"Safe weekly floor from relentless off-ball work plus genuine goal threat ahead.",
+                ),
             )
         else:
-            rationale = (
-                f"Projects {m['projected_xpts_next5']:.1f} xPts on {m['rolling_minutes_avg']:.0f} min/GW "
-                f"({m['rolling_xgi_p90']:.2f} xGI/90) vs {_next_fix_label(m)}."
+            rationale = _pick_variant(
+                pid,
+                (
+                    f"Consistent threat with {'locked-in starts' if nailed else 'solid minutes'} entering {fx_tone}.",
+                    f"Reliable route to attacking returns with {fx_tone} right around the corner.",
+                    f"Steady recent form and a strong outlook make him a smart buy into {fx_tone}.",
+                ),
             )
     return round(score, 3), rationale
 
@@ -579,23 +723,24 @@ def _score_rise(m: Dict[str, Any]) -> Tuple[float, str]:
 def _classify_long_shot_risk(m: Dict[str, Any]) -> Tuple[Optional[str], str]:
     """Assign an explicit Risk Tag and plain-English gamble description for Long Shots."""
     if m["status"] == "d" or (m["chance_of_playing_next_round"] is not None and m["chance_of_playing_next_round"] in (50, 75)):
-        return "Injury Return", f"flagged doubtful ({m['chance_of_playing_next_round'] or 75}% chance)"
+        return "Injury Return", "he is still nursing a knock and not guaranteed to start"
     if m["recent_missed_gap"] and m["season_minutes"] >= 300:
-        return "Injury Return", "recently missed gameweek(s) and must prove full match fitness"
+        return "Injury Return", "he recently missed time and still has to prove full match fitness"
     if m["season_minutes"] < 450 or m["season_apps"] < 5:
-        return "Small Sample", f"only {m['season_minutes']} mins played so far this season"
+        return "Small Sample", "it is still a tiny sample of minutes this season"
     if 20.0 <= m["rolling_minutes_avg"] < 68.0 or m["rolling_starts_5"] < 4:
-        return "Rotation Risk", f"averaging {m['rolling_minutes_avg']:.0f} min/GW ({m['rolling_starts_5']}/5 starts)"
+        return "Rotation Risk", "starts have been inconsistent so minutes remain a gamble"
     if m["avg_opp_xg"] >= 1.38 or m["team_tla"] in ("COV", "HUL", "IPS", "SUN", "LEE"):
-        return "Volatile Side", f"playing in a side conceding {m['avg_opp_xg']:.2f} projected xGA"
+        return "Volatile Side", "his team blows hot and cold defensively"
     if m["rolling_minutes_avg"] < 82.0:
-        return "Rotation Risk", f"minutes upside ({m['rolling_minutes_avg']:.0f}/GW) not yet nailed"
-    return "Variance Punt", f"low-owned differential ({m['selected_by_percent']:.1f}%) relying on form swing"
+        return "Rotation Risk", "his place in the eleven is not completely locked down yet"
+    return "Variance Punt", "he is a low-owned differential banking on form clicking"
 
 
 def _score_long_shot(m: Dict[str, Any]) -> Tuple[float, str, str]:
     """Score differentials (<=8.0% owned) with a genuine upside trigger and explicit Risk Tag."""
     pos = m["position"]
+    pid = _safe_int(m["fpl_player_id"])
     risk_tag, risk_phrase = _classify_long_shot_risk(m)
     assert risk_tag is not None
 
@@ -607,17 +752,40 @@ def _score_long_shot(m: Dict[str, Any]) -> Tuple[float, str, str]:
     ownership_bonus = _clamp((LONG_SHOT_MAX_OWNERSHIP - m["selected_by_percent"]) / 8.0, 0.0, 0.8)
 
     score = per90_upside + defcon_upside + fix_swing + xpts_upside + ownership_bonus
+    fx_tone = _fixture_tone(m)
 
     if pos != "GK" and max(m["rolling_xgi_p90"], m["baseline_xgi_p90"]) >= 0.35:
-        upside = f"{max(m['rolling_xgi_p90'], m['baseline_xgi_p90']):.2f} xGI/90 upside into {_next_fix_label(m)}"
+        upside = _pick_variant(
+            pid,
+            (
+                f"Real attacking spark heading into {fx_tone}",
+                f"High goal-threat ceiling despite {fx_tone}"
+                if m["fixture_ease_score"] < 48.0
+                else f"High goal-threat ceiling lined up for {fx_tone}",
+            ),
+        )
     elif pos in ("DEF", "MID") and m["rolling_defcon_hit_rate"] >= 0.35:
-        upside = f"{m['rolling_defcon_hit_rate']*100:.0f}% DefCon hit-rate facing {_next_fix_label(m)}"
+        upside = _pick_variant(
+            pid,
+            (
+                "Quietly stacks defensive bonus returns each week",
+                f"Reliable defensive-work floor going into {fx_tone}",
+            ),
+        )
     elif pos == "GK":
-        upside = f"{m['saves_p90']:.1f} saves/90 with {m['avg_cs_prob']*100:.0f}% avg CS odds vs {_next_fix_label(m)}"
+        upside = f"Plenty of shot-stopping appeal into {fx_tone}"
     else:
-        upside = f"{m['projected_xpts_next5']:.1f} projected xPts from {_next_fix_label(m)}"
+        upside = _pick_variant(
+            pid,
+            (
+                f"Intriguing differential facing {fx_tone}",
+                f"Differential with a chance to surprise despite {fx_tone}"
+                if m["fixture_ease_score"] < 48.0
+                else f"Differential runway to surprise rivals over {fx_tone}",
+            ),
+        )
 
-    rationale = f"Upside: {upside}. Gamble: {risk_phrase}."
+    rationale = f"{upside}—just know {risk_phrase}."
     return round(score, 3), risk_tag, rationale
 
 
@@ -854,6 +1022,36 @@ def validate_recommendations(rows: Sequence[Dict[str, Any]]) -> None:
                 raise ValueError(f"Long Shot missing risk_tag: {r['web_name']}")
         if not (r.get("rationale") or "").strip():
             raise ValueError(f"Missing rationale for {r['web_name']}")
+        rat_lower = str(r["rationale"]).lower()
+        forbidden_substrings = (
+            "dixon-coles",
+            "vs baseline",
+            "avg cs",
+            "saves/90",
+            "min/gw",
+            "(+",
+            "(-",
+        )
+        for token in forbidden_substrings:
+            if token in rat_lower:
+                raise ValueError(
+                    f"Jargon token '{token}' found in rationale for {r['web_name']}: {r['rationale']}"
+                )
+        forbidden_patterns = (
+            r"\bxgi\b",
+            r"\bxpts\b",
+            r"\bxg\b",
+            r"\bxga\b",
+            r"\bdefcon\b",
+            r"\bcbit\b",
+            r"\bcbirt\b",
+            r"\bbps\b",
+        )
+        for pat in forbidden_patterns:
+            if re.search(pat, rat_lower):
+                raise ValueError(
+                    f"Jargon pattern '{pat}' found in rationale for {r['web_name']}: {r['rationale']}"
+                )
 
         for field in numeric_fields:
             v = r.get(field)

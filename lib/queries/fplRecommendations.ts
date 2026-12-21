@@ -52,6 +52,8 @@ export interface FplRecommendationRow {
   rationale: string;
   model_version: string;
   generated_at: string;
+  total_points: number;
+  saves_per_gw: number | null;
 }
 
 export interface FplRecommendationsPayload {
@@ -62,6 +64,17 @@ export interface FplRecommendationsPayload {
   modelVersion: string | null;
   recommendations: FplRecommendationRow[];
   errorMessage: string | null;
+}
+
+export const PRICE_TIER_LABELS: Record<PriceTier, string> = {
+  cheap: 'Budget',
+  mid: 'Mid-Price',
+  expensive: 'Premium',
+};
+
+export function formatDefBonusFraction(hitRate: number): string {
+  const safeRate = Number.isFinite(hitRate) ? Math.min(1, Math.max(0, hitRate)) : 0;
+  return `${Math.round(safeRate * 5)}/5`;
 }
 
 export const POSITION_PRICE_BANDS: Record<
@@ -159,9 +172,11 @@ function normalizeRow(raw: Record<string, unknown>): FplRecommendationRow | null
     fixture_ease_score: Math.min(100, Math.max(0, safeNum(raw.fixture_ease_score, 50))),
     upcoming_fixtures_json: normalizeFixtures(raw.upcoming_fixtures_json),
     risk_tag: typeof raw.risk_tag === 'string' && raw.risk_tag.trim() ? raw.risk_tag.trim() : null,
-    rationale: typeof raw.rationale === 'string' && raw.rationale.trim() ? raw.rationale.trim() : 'Projected using 2026/27 FPL scoring rules and SplitPitch xG forecasts.',
+    rationale: typeof raw.rationale === 'string' && raw.rationale.trim() ? raw.rationale.trim() : 'Selected based on recent form, minutes, and upcoming match difficulty.',
     model_version: typeof raw.model_version === 'string' ? raw.model_version : 'fpl-rec-v1.0-2627',
     generated_at: typeof raw.generated_at === 'string' ? raw.generated_at : '',
+    total_points: Math.round(safeNum(raw.total_points, 0)),
+    saves_per_gw: raw.position === 'GK' ? 0 : null,
   };
 }
 
@@ -252,13 +267,85 @@ export async function getFplRecommendationsData(
       .sort()
       .pop() || null;
 
+    // Enrich with season total_points from fpl_player_snapshots and recent saves/GW for GKs
+    const playerIds = rows.map((r) => r.fpl_player_id);
+    const gkIds = rows.filter((r) => r.position === 'GK').map((r) => r.fpl_player_id);
+
+    const [snapshotRes, gkLogsRes] = await Promise.all([
+      supabase
+        .from('fpl_player_snapshots')
+        .select('fpl_player_id,total_points,saves,starts,minutes,as_of_gw')
+        .eq('season', season)
+        .in('fpl_player_id', playerIds),
+      gkIds.length > 0
+        ? supabase
+            .from('fpl_player_gw_logs')
+            .select('fpl_player_id,saves,minutes,gw')
+            .eq('season', season)
+            .in('fpl_player_id', gkIds)
+            .gt('gw', asOfGw - 5)
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+
+    const snapshotByPlayer = new Map<
+      number,
+      { total_points: number; saves: number; starts: number; as_of_gw: number }
+    >();
+    if (Array.isArray(snapshotRes.data)) {
+      for (const s of snapshotRes.data as Array<Record<string, unknown>>) {
+        const pid = Math.round(safeNum(s.fpl_player_id, 0));
+        if (pid > 0) {
+          snapshotByPlayer.set(pid, {
+            total_points: Math.round(safeNum(s.total_points, 0)),
+            saves: Math.round(safeNum(s.saves, 0)),
+            starts: Math.round(safeNum(s.starts, 0)),
+            as_of_gw: Math.max(1, Math.round(safeNum(s.as_of_gw, asOfGw))),
+          });
+        }
+      }
+    }
+
+    const gkRecentStats = new Map<number, { saves: number; apps: number }>();
+    if (Array.isArray(gkLogsRes.data)) {
+      for (const log of gkLogsRes.data as Array<Record<string, unknown>>) {
+        const pid = Math.round(safeNum(log.fpl_player_id, 0));
+        const mins = Math.round(safeNum(log.minutes, 0));
+        if (pid <= 0 || mins <= 0) continue;
+        const prev = gkRecentStats.get(pid) ?? { saves: 0, apps: 0 };
+        prev.saves += Math.round(safeNum(log.saves, 0));
+        prev.apps += 1;
+        gkRecentStats.set(pid, prev);
+      }
+    }
+
+    const enrichedRows: FplRecommendationRow[] = rows.map((row) => {
+      const snap = snapshotByPlayer.get(row.fpl_player_id);
+      const totalPoints = snap ? snap.total_points : row.total_points;
+      let savesPerGw: number | null = null;
+      if (row.position === 'GK') {
+        const recent = gkRecentStats.get(row.fpl_player_id);
+        if (recent && recent.apps > 0) {
+          savesPerGw = recent.saves / recent.apps;
+        } else if (snap) {
+          savesPerGw = snap.saves / Math.max(1, snap.starts || snap.as_of_gw);
+        } else {
+          savesPerGw = 0;
+        }
+      }
+      return {
+        ...row,
+        total_points: totalPoints,
+        saves_per_gw: savesPerGw,
+      };
+    });
+
     return {
       season,
       status: 'ready',
       asOfGw,
       generatedAt: latestGen,
       modelVersion: rows[0]?.model_version || null,
-      recommendations: rows,
+      recommendations: enrichedRows,
       errorMessage: null,
     };
   } catch (err) {

@@ -6,10 +6,12 @@ import { computeNextScheduledRuns } from '@/lib/admin/cronSchedule';
 import { fetchRecentWorkflowRuns } from '@/lib/admin/github';
 import { fetchAllTableSnapshots } from '@/lib/admin/dbSnapshots';
 import { fetchPredictionWorkingsData } from '@/lib/admin/predictionWorkings';
+import { getFplRecommendationsData } from '@/lib/queries/fplRecommendations';
 import { AdminSignOutButton } from '@/components/admin/AdminSignOutButton';
 import { AutomationHealthSection } from '@/components/admin/AutomationHealthSection';
 import { DatabaseSnapshotsSection } from '@/components/admin/DatabaseSnapshotsSection';
 import { PredictionWorkingsSection } from '@/components/admin/PredictionWorkingsSection';
+import { FplModelSection } from '@/components/admin/FplModelSection';
 
 export const metadata: Metadata = {
   title: 'Admin Control Room — SplitPitch',
@@ -38,10 +40,11 @@ export default async function AdminControlRoomPage() {
   const fetchedAtUtc = `${new Date().toISOString().slice(0, 19).replace('T', ' ')} UTC`;
   const scheduledRuns = computeNextScheduledRuns(new Date());
 
-  const [githubRuns, tableSnapshots, predictionWorkings] = await Promise.all([
+  const [githubRuns, tableSnapshots, predictionWorkings, fplRecommendations] = await Promise.all([
     fetchRecentWorkflowRuns(),
     fetchAllTableSnapshots(),
     fetchPredictionWorkingsData(),
+    getFplRecommendationsData(),
   ]);
 
   return (
@@ -83,6 +86,8 @@ export default async function AdminControlRoomPage() {
         profilesByName={predictionWorkings.profilesByName}
         error={predictionWorkings.error}
       />
+
+      <FplModelSection payload={fplRecommendations} />
     </main>
   );
 }

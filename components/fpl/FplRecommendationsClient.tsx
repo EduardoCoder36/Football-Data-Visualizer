@@ -5,7 +5,6 @@ import {
   FplPosition,
   FplRecommendationRow,
   FplRecommendationsPayload,
-  POSITION_PRICE_BANDS,
   PriceTier,
   RecommendationCategory,
 } from '@/lib/queries/fplRecommendations';
@@ -20,21 +19,21 @@ const CATEGORY_META: Array<{
   {
     key: 'rise',
     label: 'On the Rise',
-    subtitle: 'Rising underlying metrics, nailed minutes, and favourable upcoming fixtures.',
+    subtitle: 'In-form regulars with reliable minutes and welcoming upcoming fixtures.',
     activeClass:
       'border-brand-green-day bg-brand-green-day text-white shadow-sm dark:border-brand-green dark:bg-brand-green dark:text-brand-black',
   },
   {
     key: 'decline',
     label: 'In Decline',
-    subtitle: 'Strictly >8.0% owned players showing falling xGI, minutes drops, injury flags, or tough fixture swings.',
+    subtitle: 'Popular picks facing cooling form, fitness doubts, lost minutes, or a tougher run.',
     activeClass:
       'border-rose-700 bg-rose-700 text-white shadow-sm dark:border-rose-400 dark:bg-rose-400 dark:text-brand-black',
   },
   {
     key: 'long_shot',
     label: 'Long Shots',
-    subtitle: 'High-upside differentials (≤8.0% owned). Every pick pairs an upside trigger with an explicit risk tag.',
+    subtitle: 'Low-owned differentials with genuine upside—every card flags the catch up front.',
     activeClass:
       'border-amber-600 bg-amber-600 text-white shadow-sm dark:border-amber-400 dark:bg-amber-400 dark:text-brand-black',
   },
@@ -42,9 +41,9 @@ const CATEGORY_META: Array<{
 
 const TIER_OPTIONS: Array<{ key: 'all' | PriceTier; label: string }> = [
   { key: 'all', label: 'All Tiers' },
-  { key: 'cheap', label: 'Cheap' },
-  { key: 'mid', label: 'Mid' },
-  { key: 'expensive', label: 'Expensive' },
+  { key: 'cheap', label: 'Budget' },
+  { key: 'mid', label: 'Mid-Price' },
+  { key: 'expensive', label: 'Premium' },
 ];
 
 const POS_OPTIONS: Array<{ key: 'all' | FplPosition; label: string }> = [
@@ -58,9 +57,9 @@ const POS_OPTIONS: Array<{ key: 'all' | FplPosition; label: string }> = [
 const TIER_SECTION_ORDER: PriceTier[] = ['cheap', 'mid', 'expensive'];
 
 const TIER_HEADINGS: Record<PriceTier, string> = {
-  cheap: 'Cheap Picks (Position-Relative)',
-  mid: 'Mid-Price Picks (Position-Relative)',
-  expensive: 'Expensive Picks (Position-Relative)',
+  cheap: 'Budget Picks',
+  mid: 'Mid-Price Picks',
+  expensive: 'Premium Picks',
 };
 
 export interface FplRecommendationsClientProps {
@@ -71,7 +70,6 @@ export function FplRecommendationsClient({ payload }: FplRecommendationsClientPr
   const [activeCategory, setActiveCategory] = useState<RecommendationCategory>('rise');
   const [tierFilter, setTierFilter] = useState<'all' | PriceTier>('all');
   const [posFilter, setPosFilter] = useState<'all' | FplPosition>('all');
-  const [showBands, setShowBands] = useState(false);
 
   const countsByCategory = useMemo(() => {
     const counts: Record<RecommendationCategory, number> = { rise: 0, decline: 0, long_shot: 0 };
@@ -106,16 +104,16 @@ export function FplRecommendationsClient({ payload }: FplRecommendationsClientPr
   if (payload.status !== 'ready') {
     const heading =
       payload.status === 'pending_migration'
-        ? 'Recommendations Pipeline Awaiting Initial Sync'
+        ? 'Recommendations Coming Soon'
         : payload.status === 'empty'
-        ? 'No FPL Recommendations Published Yet'
+        ? 'No FPL Picks Published Yet'
         : 'Unable to Load FPL Recommendations';
     const description =
       payload.status === 'pending_migration'
-        ? 'The 2026/27 FPL recommendation schema migration has been created and is ready to apply. Once executed and backfilled by the pipeline, live player picks will appear here automatically.'
+        ? 'The latest player picks are still being prepared. Check back shortly once the next update completes.'
         : payload.status === 'empty'
-        ? 'The recommendations table is live but currently empty. Run scripts/ingest_fpl_player_telemetry.py followed by scripts/compute_fpl_recommendations.py to populate picks.'
-        : payload.errorMessage || 'A temporary error occurred while reading from Supabase.';
+        ? 'No player picks are currently available. Please check back after the next gameweek refresh.'
+        : payload.errorMessage || 'A temporary error occurred while loading recommendations.';
 
     return (
       <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-8 text-center shadow-sm backdrop-blur-md dark:border-slate-800/90 dark:bg-brand-stadium/95">
@@ -217,42 +215,8 @@ export function FplRecommendationsClient({ payload }: FplRecommendationsClientPr
                 </button>
               );
             })}
-
-            <button
-              type="button"
-              onClick={() => setShowBands((v) => !v)}
-              className="ml-1 rounded-full border border-dashed border-slate-400/80 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {showBands ? 'Hide Price Bands' : 'Price Bands'}
-            </button>
           </div>
         </div>
-
-        {/* Position-Relative Price Tier Legend */}
-        {showBands && (
-          <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/90 p-3 dark:border-slate-800 dark:bg-brand-black/70">
-            <table className="w-full min-w-[320px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400">
-                  <th className="pb-1.5 font-bold">Position</th>
-                  <th className="pb-1.5 font-bold">Cheap</th>
-                  <th className="pb-1.5 font-bold">Mid</th>
-                  <th className="pb-1.5 font-bold">Expensive</th>
-                </tr>
-              </thead>
-              <tbody className="font-mono text-slate-800 dark:text-slate-200">
-                {(['GK', 'DEF', 'MID', 'FWD'] as FplPosition[]).map((pos) => (
-                  <tr key={pos} className="border-b border-slate-200/60 last:border-b-0 dark:border-slate-800/60">
-                    <td className="py-1.5 font-bold">{pos}</td>
-                    <td className="py-1.5">{POSITION_PRICE_BANDS[pos].cheap}</td>
-                    <td className="py-1.5">{POSITION_PRICE_BANDS[pos].mid}</td>
-                    <td className="py-1.5">{POSITION_PRICE_BANDS[pos].expensive}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </section>
 
       {/* Results */}
@@ -280,7 +244,7 @@ export function FplRecommendationsClient({ payload }: FplRecommendationsClientPr
             if (tierRows.length === 0) return null;
             return (
               <section key={tier} aria-labelledby={`tier-heading-${tier}`}>
-                <div className="mb-3 flex items-center justify-between">
+                <div className="mb-3.5 flex items-center justify-between">
                   <h2
                     id={`tier-heading-${tier}`}
                     className="text-base font-black tracking-tight text-slate-900 sm:text-lg dark:text-white"
