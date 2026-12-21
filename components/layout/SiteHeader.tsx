@@ -12,7 +12,6 @@ const NAV_LINKS = [
   { href: '/matches', label: 'Matches', shortLabel: 'Matches' },
   { href: '/v2', label: 'Predictions', shortLabel: 'Predictions' },
   { href: '/fpl-recommendations', label: 'FPL Recommendations', shortLabel: 'FPL Picks' },
-  { href: '/players', label: 'Player Stats', shortLabel: 'Player Stats' },
 ] as const;
 
 function isNavItemActive(pathname: string | null, href: string): boolean {

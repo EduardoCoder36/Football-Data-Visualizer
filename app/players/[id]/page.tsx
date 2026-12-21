@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { getPlayerProfile } from '@/lib/queries/players';
 import { PlayerHeroHeader } from '@/components/player/PlayerHeroHeader';
 import { RadarChart } from '@/components/player/RadarChart';
@@ -9,6 +10,9 @@ import { GenericTeamCrest } from '@/components/analytics/GenericTeamCrest';
 
 export const dynamic = 'force-dynamic';
 
+// Non-destructive launch toggle: flip to true to restore public Player Stats profiles.
+const PLAYER_STATS_PUBLIC_ENABLED = false;
+
 interface PlayerDetailPageProps {
   params: Promise<{
     id: string;
@@ -16,6 +20,10 @@ interface PlayerDetailPageProps {
 }
 
 export default async function PlayerDetailPage({ params }: PlayerDetailPageProps) {
+  if (!PLAYER_STATS_PUBLIC_ENABLED) {
+    redirect('/');
+  }
+
   const { id } = await params;
   const player = await getPlayerProfile(id);
 

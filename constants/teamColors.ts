@@ -21,9 +21,33 @@ export const TEAM_COLORS: Record<number, { hex: string; name: string }> = {
   76: { name: "Wolverhampton", hex: "#FDB913" },
 };
 
+export const TEAM_COLORS_LIGHT: Record<number, string> = {
+  58: "#670E36", // Aston Villa — claret for WCAG AA on light surfaces
+  322: "#B45309", // Hull City
+  338: "#003090", // Leicester City
+  354: "#1B458F", // Crystal Palace
+  397: "#0057B8", // Brighton
+  563: "#7A263A", // West Ham United
+  61: "#034694", // Chelsea
+  62: "#003399", // Everton
+  65: "#0284C7", // Manchester City
+  67: "#1E293B", // Newcastle United (prevents white-on-white)
+  73: "#132257", // Tottenham Hotspur
+  76: "#B45309", // Wolverhampton
+};
+
 // Fallback generator for promoted teams if ID varies
 export const getTeamColor = (teamId: number, index: number): string => {
   if (TEAM_COLORS[teamId]) return TEAM_COLORS[teamId].hex;
   const fallbacks = ["#2563eb", "#16a34a", "#d97706", "#9333ea", "#0891b2", "#e11d48"];
   return fallbacks[index % fallbacks.length];
+};
+
+export const getAccessibleTeamColor = (
+  teamId: number,
+  index: number,
+  isDark: boolean
+): string => {
+  if (isDark) return getTeamColor(teamId, index);
+  return TEAM_COLORS_LIGHT[teamId] ?? getTeamColor(teamId, index);
 };

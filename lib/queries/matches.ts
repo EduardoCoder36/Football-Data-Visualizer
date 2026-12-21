@@ -502,7 +502,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
       name: t.name,
       short_name: t.short_name,
       tla: t.tla,
-      crest_url: t.crest_url,
+      crest_url: null,
       is_promoted: t.is_promoted,
     });
   });

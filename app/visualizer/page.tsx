@@ -2,13 +2,38 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import TeamSelectorBar, { TeamOption } from '@/components/analytics/TeamSelectorBar';
-import TrajectoryChart, { TrajectoryDataRow, ViewMode } from '@/components/analytics/TrajectoryChart';
+import TrajectoryChart, {
+  TrajectoryDataRow,
+  ViewMode,
+} from '@/components/analytics/TrajectoryChart';
 import FixtureResultsTable from '@/components/analytics/FixtureResultsTable';
+import GenericTeamCrest from '@/components/analytics/GenericTeamCrest';
 import { deriveSeasonPairFromDate, getSeasonPair } from '@/services/teamMetricsService';
 import { supabase } from '@/lib/supabaseClient';
 
 const ARSENAL_ID = 57;
 const MAX_COMPARISON_TEAMS = 2;
+
+const HERO_LINE_LEGEND = [
+  {
+    label: 'This Season',
+    note: 'Current club pace',
+    badge: 'Solid',
+    lineClass: 'border-t-2 border-brand-green-day dark:border-brand-green',
+  },
+  {
+    label: 'Last Season',
+    note: 'Same matchweek stage',
+    badge: 'Dashed',
+    lineClass: 'border-t-2 border-dashed border-slate-500 dark:border-slate-300',
+  },
+  {
+    label: 'Same Opponents',
+    note: 'Matching fixtures last year',
+    badge: 'Dotted',
+    lineClass: 'border-t-2 border-dotted border-brand-cyan-day dark:border-brand-cyan',
+  },
+] as const;
 
 export default function VisualizerPage() {
   const [teams, setTeams] = useState<TeamOption[]>([]);
@@ -65,7 +90,7 @@ export default function VisualizerPage() {
 
       const { data: teamRows } = await supabase
         .from('teams')
-        .select('id, name, short_name, tla, crest_url, is_promoted')
+        .select('id, name, short_name, tla, is_promoted')
         .order('name', { ascending: true });
 
       const { data: trajectoryRows } = await supabase
@@ -87,13 +112,12 @@ export default function VisualizerPage() {
             name: t.name,
             shortName: t.short_name,
             tla: t.tla,
-            crestUrl: t.crest_url,
             isPromoted: t.is_promoted,
           }))
         );
       }
 
-      // Reconcile trajectoryRows with any newly FINISHED fixtures in `fixtures` that haven't been precomputed yet
+      // Reconcile trajectoryRows with any newly FINISHED fixtures not yet precomputed
       const baseTrajectories: TrajectoryDataRow[] = [...(trajectoryRows || [])];
       if (activeFixtures && activeFixtures.length > 0) {
         const finishedByTeam = new Map<number, typeof activeFixtures>();
@@ -159,7 +183,6 @@ export default function VisualizerPage() {
       }
 
       setTrajectories(baseTrajectories);
-
       setLoading(false);
     }
 
@@ -188,7 +211,7 @@ export default function VisualizerPage() {
     } else {
       if (selectedTeamIds.length >= MAX_COMPARISON_TEAMS) {
         triggerSelectionError(
-          'Maximum of 2 teams can be selected. Please deselect an existing team first.'
+          'You can compare up to 2 clubs at once. Deselect a club first.'
         );
         return;
       }
@@ -202,29 +225,96 @@ export default function VisualizerPage() {
     setSelectedTeamIds([teamId]);
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-[calc(100vh-4rem)] w-full flex items-center justify-center text-slate-600 dark:text-slate-400">
-        Loading Premier League Trajectories...
-      </div>
-    );
-  }
+  const selectedClubs = teams.filter((t) => selectedTeamIds.includes(t.id));
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] w-full flex flex-col">
-      {/* Dark Chart Telemetry Workspace (preserves chart axis & series legibility in both themes) */}
-      <div className="flex-1 flex flex-col bg-brand-black text-slate-100">
-        {/* Unified Team Selector Bar */}
-        <TeamSelectorBar
-          teams={teams}
-          selectedTeamIds={selectedTeamIds}
-          onToggleTeam={handleToggleTeam}
-          viewMode={viewMode}
-          maxSelectionError={maxSelectionError}
-          onDismissError={clearSelectionError}
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 text-slate-900 sm:px-6 lg:px-8 dark:text-neutral-100">
+      {/* SplitPitch Hero Card */}
+      <section
+        aria-label="Visualisations and Comparisons introduction"
+        className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-gradient-to-br from-white/95 via-[#F4FBF8]/95 to-[#E5F6EC]/90 p-6 shadow-xl shadow-sky-950/[0.06] backdrop-blur-md sm:p-8 dark:border-slate-800/90 dark:from-brand-stadium/95 dark:via-[#121821]/95 dark:to-brand-black/95 dark:shadow-2xl dark:shadow-black/50"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand-green/15 blur-3xl dark:bg-brand-green/15"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-20 left-1/3 h-56 w-56 rounded-full bg-sky-400/15 blur-3xl dark:bg-brand-cyan/10"
         />
 
-        <div className="flex-1 w-full overflow-y-auto">
+        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+          <div className="max-w-2xl">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full border border-brand-green-day/25 bg-brand-green-day/10 px-3 py-1 text-xs font-bold tracking-wide text-brand-green-day dark:border-brand-green/30 dark:bg-brand-green/10 dark:text-brand-green">
+                <span className="h-2 w-2 rounded-full bg-brand-green-day dark:bg-brand-green" />
+                <span>{activeSeason} SEASON</span>
+              </span>
+              <span className="inline-flex items-center rounded-full border border-brand-cyan-day/30 bg-brand-cyan-day/10 px-3 py-1 text-xs font-bold text-brand-cyan-day dark:border-brand-cyan/30 dark:bg-brand-cyan/15 dark:text-brand-cyan">
+                Season Pace &amp; Comparisons
+              </span>
+            </div>
+
+            <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-4xl dark:text-white">
+              Visualisations &amp;{' '}
+              <span className="text-brand-green-day dark:text-brand-green">Comparisons</span>
+            </h1>
+
+            <p className="mt-3 text-sm leading-relaxed text-slate-700 sm:text-base dark:text-slate-300">
+              Track how every Premier League club is performing across points, goals scored, and
+              goals conceded — measured directly against last season&apos;s pace and the exact same
+              fixtures.
+            </p>
+          </div>
+
+          {/* Compact 3-Item Line Legend */}
+          <div className="grid shrink-0 grid-cols-1 gap-2 rounded-2xl border border-slate-200/90 bg-white/85 p-3.5 shadow-sm sm:grid-cols-3 lg:w-80 lg:grid-cols-1 xl:w-[22rem] dark:border-slate-800 dark:bg-brand-black/70">
+            {HERO_LINE_LEGEND.map((item) => (
+              <div
+                key={item.label}
+                className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span aria-hidden="true" className={`w-6 shrink-0 ${item.lineClass}`} />
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold leading-tight text-slate-900 dark:text-white">
+                      {item.label}
+                    </div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+                      {item.note}
+                    </div>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                  {item.badge}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {loading ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/90 bg-white/95 p-14 text-center shadow-sm backdrop-blur-md dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none">
+          <div className="mb-3 h-7 w-7 animate-spin rounded-full border-2 border-brand-green-day border-t-transparent dark:border-brand-green dark:border-t-transparent" />
+          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+            Loading Premier League season charts...
+          </p>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+            Preparing club trajectories and match results
+          </p>
+        </div>
+      ) : (
+        <>
+          <TeamSelectorBar
+            teams={teams}
+            selectedTeamIds={selectedTeamIds}
+            onToggleTeam={handleToggleTeam}
+            viewMode={viewMode}
+            maxSelectionError={maxSelectionError}
+            onDismissError={clearSelectionError}
+          />
+
           <TrajectoryChart
             teams={teams}
             selectedTeamIds={selectedTeamIds}
@@ -234,32 +324,48 @@ export default function VisualizerPage() {
             onSelectSingleTeam={handleSelectSingleTeam}
           />
 
-          {/* Fixture Results Table Section */}
-          <div className="w-full mt-2 pb-12 px-4 border-t border-slate-900 pt-6">
-            {selectedTeamIds.length === 1 ? (
-              <FixtureResultsTable teamId={selectedTeamIds[0]} season={activeSeason} />
-            ) : (
-              <div className="w-full max-w-3xl mx-auto bg-slate-900/50 border border-slate-800 rounded-xl p-8 text-center shadow-sm">
-                <div className="w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
-                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-                    />
-                  </svg>
-                </div>
-                <h3 className="text-lg font-medium text-slate-200 mb-2">Select a single team</h3>
-                <p className="text-slate-400 text-sm max-w-md mx-auto">
-                  Select exactly one team to view match-by-match results, score breakdowns, and
-                  prior-season equivalents.
-                </p>
+          {/* Match-by-Match Results Section */}
+          {selectedTeamIds.length === 1 ? (
+            <FixtureResultsTable teamId={selectedTeamIds[0]} season={activeSeason} />
+          ) : (
+            <section
+              aria-label="Single club results prompt"
+              className="rounded-2xl border border-slate-200/90 bg-white/95 p-8 text-center shadow-sm shadow-sky-950/[0.04] backdrop-blur-md dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none"
+            >
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-brand-cyan-day/10 text-brand-cyan-day dark:bg-brand-cyan/15 dark:text-brand-cyan">
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+                  />
+                </svg>
               </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+              <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+                View Match-by-Match Results
+              </h2>
+              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
+                Choose one club below to inspect every scoreline alongside last season&apos;s
+                equivalent fixtures.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                {selectedClubs.map((club) => (
+                  <button
+                    key={club.id}
+                    type="button"
+                    onClick={() => handleSelectSingleTeam(club.id)}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-800 transition-colors hover:border-brand-green-day/50 hover:bg-brand-green-day/10 hover:text-brand-green-day focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:border-slate-700 dark:bg-brand-black/70 dark:text-slate-100 dark:hover:border-brand-green/50 dark:hover:bg-brand-green/15 dark:hover:text-brand-green"
+                  >
+                    <GenericTeamCrest team={club} size={22} />
+                    <span>Show {club.shortName || club.name} results</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+    </main>
   );
 }

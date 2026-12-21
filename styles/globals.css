@@ -32,6 +32,8 @@
   --sp-border: var(--sp-border-light);
   --sp-accent-green: var(--sp-analytics-green-day);
   --sp-accent-cyan: var(--sp-baseline-cyan-day);
+  --sp-scroll-thumb: #64748b;
+  --sp-scroll-track: transparent;
 
   accent-color: var(--sp-accent-green);
 }
@@ -68,6 +70,8 @@
   --sp-border: var(--sp-border-dark);
   --sp-accent-green: var(--sp-analytics-green);
   --sp-accent-cyan: var(--sp-baseline-cyan);
+  --sp-scroll-thumb: #64748b;
+  --sp-scroll-track: transparent;
 }
 
 :root.light {
@@ -79,6 +83,8 @@
   --sp-border: var(--sp-border-light);
   --sp-accent-green: var(--sp-analytics-green-day);
   --sp-accent-cyan: var(--sp-baseline-cyan-day);
+  --sp-scroll-thumb: #64748b;
+  --sp-scroll-track: transparent;
 }
 
 /* Progressive enhancement with CSS light-dark() */
@@ -91,6 +97,34 @@
     --sp-border: light-dark(var(--sp-border-light), var(--sp-border-dark));
     --sp-accent-green: light-dark(var(--sp-analytics-green-day), var(--sp-analytics-green));
     --sp-accent-cyan: light-dark(var(--sp-baseline-cyan-day), var(--sp-baseline-cyan));
+    --sp-scroll-thumb: light-dark(#64748b, #94a3b8);
+    --sp-scroll-track: transparent;
+  }
+}
+
+/* Subtle adaptive scrollbar for mobile-only horizontal table overflow */
+.sp-thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sp-scroll-thumb) var(--sp-scroll-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .sp-thin-scrollbar {
+    scrollbar-width: auto;
+  }
+
+  .sp-thin-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .sp-thin-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--sp-scroll-thumb);
+    border-radius: 9999px;
+  }
+
+  .sp-thin-scrollbar::-webkit-scrollbar-track {
+    background: var(--sp-scroll-track);
   }
 }
 

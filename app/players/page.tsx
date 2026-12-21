@@ -1,8 +1,12 @@
 import React from 'react';
+import { redirect } from 'next/navigation';
 import { getPlayersList } from '@/lib/queries/players';
 import { PlayerDirectoryClient } from '@/components/player/PlayerDirectoryClient';
 
 export const dynamic = 'force-dynamic';
+
+// Non-destructive launch toggle: flip to true to restore public Player Stats directory.
+const PLAYER_STATS_PUBLIC_ENABLED = false;
 
 interface PlayersPageProps {
   searchParams?: Promise<{
@@ -13,6 +17,10 @@ interface PlayersPageProps {
 }
 
 export default async function PlayersDirectoryPage({ searchParams }: PlayersPageProps) {
+  if (!PLAYER_STATS_PUBLIC_ENABLED) {
+    redirect('/');
+  }
+
   const resolvedParams = searchParams ? await searchParams : {};
   const initialSearch = typeof resolvedParams?.search === 'string' ? resolvedParams.search : '';
   const initialPosition =

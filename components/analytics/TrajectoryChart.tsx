@@ -12,10 +12,11 @@ import {
 } from "recharts";
 import { TeamOption } from "./TeamSelectorBar";
 import GenericTeamCrest from "./GenericTeamCrest";
-import { getTeamColor } from "../../constants/teamColors";
+import { getAccessibleTeamColor } from "../../constants/teamColors";
 import { MetricType } from "../../types/trajectory";
 import { MetricToggle } from "../charts/MetricToggle";
-import { TeamMetricChips } from "../charts/TeamMetricChips";
+import { TeamMetricChips, getAccessibleChipColor } from "../charts/TeamMetricChips";
+import { useTheme } from "../theme/ThemeProvider";
 import {
   fetchTeamMetrics,
   TeamMetricPoint,
@@ -42,6 +43,7 @@ export interface TrajectoryDataRow {
 }
 
 export type ViewMode = "comparison" | "team_metrics";
+export type ComparisonLayout = "side_by_side" | "combined";
 export type AxisSide = "left" | "right";
 export type TrajectoryZoomMode = "rolling_8" | "season_to_date" | "full_season";
 
@@ -58,6 +60,42 @@ interface PointCoord {
   x: number;
   y: number;
   index: number;
+}
+
+interface AxisConfig {
+  domain: [number, number];
+  ticks: number[];
+}
+
+/**
+ * Computes a clean, shared numeric Y-axis domain and tick array so side-by-side
+ * charts always share an identical visual scale across every zoom mode.
+ */
+function computeSharedNumericYAxis(
+  minVal: number,
+  maxVal: number,
+  startAtZero: boolean
+): AxisConfig {
+  const safeMax = Number.isFinite(maxVal) ? maxVal : 10;
+  const safeMin = Number.isFinite(minVal) ? minVal : 0;
+  const span = Math.max(1, startAtZero ? safeMax : safeMax - safeMin);
+  const pad = startAtZero ? Math.max(1, Math.ceil(span * 0.1)) : Math.max(1, Math.ceil(span * 0.14));
+
+  const targetMin = startAtZero ? 0 : Math.max(0, safeMin - pad);
+  const targetMax = Math.max(targetMin + 4, safeMax + pad);
+  const roughSpan = Math.max(4, targetMax - targetMin);
+
+  const candidates = [1, 2, 5, 10, 15, 20, 25];
+  const step = candidates.find((c) => roughSpan / c <= 6) ?? Math.ceil(roughSpan / 5 / 5) * 5;
+
+  const domainMin = startAtZero ? 0 : Math.max(0, Math.floor(targetMin / step) * step);
+  const domainMax = Math.max(domainMin + step * 2, Math.ceil(targetMax / step) * step);
+
+  const ticks: number[] = [];
+  for (let v = domainMin; v <= domainMax; v += step) {
+    ticks.push(v);
+  }
+  return { domain: [domainMin, domainMax], ticks };
 }
 
 /**
@@ -95,27 +133,32 @@ const DEFAULT_METRIC_PEAKS: Record<TeamMetricKey, number> = {
 
 /**
  * Classic high-contrast black-and-white stitched Telstar-style football SVG graphic.
- * Includes a subtle outer ring colored to match the parent series line.
+ * Includes a theme-aware outer ring colored to match the parent series line.
  */
 const ClassicFootballGraphic: React.FC<{
   r: number;
   seriesColor: string;
+  isDark?: boolean;
   isActive?: boolean;
   spinClassName?: string;
   spinDurationMs?: number;
-}> = ({ r, seriesColor, isActive = false, spinClassName, spinDurationMs }) => {
+}> = ({
+  r,
+  seriesColor,
+  isDark = false,
+  isActive = false,
+  spinClassName,
+  spinDurationMs,
+}) => {
   return (
     <g>
-      {/* Outer series-color association halo */}
       <circle
         r={r + 1.6}
-        fill="#0f172a"
-        stroke={isActive ? "#ffffff" : seriesColor}
+        fill={isDark ? "#0f172a" : "#ffffff"}
+        stroke={isActive ? (isDark ? "#ffffff" : "#0f172a") : seriesColor}
         strokeWidth={isActive ? 2.2 : 1.5}
       />
-      {/* Classic crisp white leather football sphere */}
       <circle r={r} fill="#f8fafc" stroke="#0f172a" strokeWidth={0.9} />
-      {/* Inner stitched seams & black pentagon panels (rotatable during travel) */}
       <g
         className={spinClassName}
         style={
@@ -126,7 +169,6 @@ const ClassicFootballGraphic: React.FC<{
             : undefined
         }
       >
-        {/* 5 Stitched Seam Spokes */}
         <line x1={0} y1={-r * 0.42} x2={0} y2={-r * 0.95} stroke="#0f172a" strokeWidth={0.85} />
         <line
           x1={r * 0.4}
@@ -160,8 +202,6 @@ const ClassicFootballGraphic: React.FC<{
           stroke="#0f172a"
           strokeWidth={0.85}
         />
-
-        {/* Perimeter Black Pentagon Patches */}
         <path
           d={`M ${-r * 0.28} ${-r * 0.92} Q 0 ${-r * 0.72} ${r * 0.28} ${-r * 0.92} Q 0 ${-r * 1.02} ${-r * 0.28} ${-r * 0.92} Z`}
           fill="#0f172a"
@@ -182,14 +222,11 @@ const ClassicFootballGraphic: React.FC<{
           d={`M ${-r * 0.35} ${r * 0.85} L ${-r * 0.65} ${r * 0.62} L ${-r * 0.72} ${r * 0.78} Z`}
           fill="#0f172a"
         />
-
-        {/* Iconic Center Black Pentagon */}
         <polygon
           points={`0,${-r * 0.44} ${r * 0.42},${-r * 0.13} ${r * 0.26},${r * 0.38} ${-r * 0.26},${r * 0.38} ${-r * 0.42},${-r * 0.13}`}
           fill="#0f172a"
         />
       </g>
-      {/* Subtle 3D Specular Highlight */}
       <circle cx={-r * 0.28} cy={-r * 0.3} r={r * 0.16} fill="#ffffff" opacity={0.65} />
     </g>
   );
@@ -202,9 +239,6 @@ interface SynchronizedBounceKinematics {
   nodeArrivalRatios: number[];
 }
 
-/**
- * Approximates the arc length of a quadratic Bézier curve from P0 -> P1 with control point C.
- */
 function estimateQuadraticCurveLength(
   x0: number,
   y0: number,
@@ -231,11 +265,6 @@ function estimateQuadraticCurveLength(
   return length;
 }
 
-/**
- * Builds a synchronized bounce path and exact SVG `<animateMotion>` `keyTimes` / `keyPoints`
- * tables so the bouncing football is mathematically pinned to the leading tip of the
- * `stroke-dashoffset` line transition at every gameweek node.
- */
 function buildSynchronizedBounceKinematics(
   points: PointCoord[]
 ): SynchronizedBounceKinematics {
@@ -258,7 +287,7 @@ function buildSynchronizedBounceKinematics(
     };
   }
 
-  const bounceApexOffset = 20; // Control point offset (~10px mid-arc vertical bounce)
+  const bounceApexOffset = 20;
   const segments: string[] = [`M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`];
 
   const cumLineLengths: number[] = [0];
@@ -268,11 +297,9 @@ function buildSynchronizedBounceKinematics(
     const curr = points[i];
     const next = points[i + 1];
 
-    // Straight/monotone chord length used by stroke-dashoffset progression
     const segLineLen = Math.max(1, Math.hypot(next.x - curr.x, next.y - curr.y));
     cumLineLengths.push(cumLineLengths[i] + segLineLen);
 
-    // Quadratic Bézier bounce arc between curr and next
     const midX = (curr.x + next.x) / 2;
     const midY = (curr.y + next.y) / 2 - bounceApexOffset;
     segments.push(
@@ -309,12 +336,8 @@ function buildSynchronizedBounceKinematics(
   };
 }
 
-/**
- * Computes the intentional, readable draw duration (~250ms per completed fixture, min 2400ms)
- * shared identically by both the Recharts `<Line>` stroke animation and the bouncing football.
- */
 function getSeriesAnimDurationMs(
-  dataRows: any[],
+  dataRows: Array<Record<string, unknown>>,
   dataKey: string,
   maxVisibleGW: number
 ): number {
@@ -337,6 +360,9 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   viewMode: controlledViewMode,
   onViewModeChange,
 }) => {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+
   const [internalViewMode, setInternalViewMode] = useState<ViewMode>("comparison");
   const viewMode = controlledViewMode ?? internalViewMode;
 
@@ -347,6 +373,9 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
       setInternalViewMode(mode);
     }
   };
+
+  // Comparison layout: defaults to Side-by-Side with one-click Combined toggle
+  const [comparisonLayout, setComparisonLayout] = useState<ComparisonLayout>("side_by_side");
 
   // Zoom control (Rolling 8, Season-to-Date, Full Season)
   const [zoomMode, setZoomMode] = useState<TrajectoryZoomMode>("season_to_date");
@@ -375,20 +404,20 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     setBounceAnimKey((prev) => prev + 1);
   }, [
     viewMode,
+    comparisonLayout,
     selectedTeamIds,
     activeComparisonMetric,
     activeMetricKeys,
     zoomMode,
   ]);
 
-  // Current primary single team (for Team Metrics mode)
   const primaryTeamId = selectedTeamIds[0] ?? teams[0]?.id ?? 57;
   const primaryTeam = useMemo(
     () => teams.find((t) => t.id === primaryTeamId) ?? teams[0],
     [teams, primaryTeamId]
   );
 
-  // Fetch match_raw_stats when in team_metrics mode or when primary team changes
+  // Fetch team detailed stats when in team_metrics mode or when primary team changes
   useEffect(() => {
     if (viewMode !== "team_metrics" || !primaryTeam) return;
 
@@ -405,7 +434,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
         }
       })
       .catch((err) => {
-        console.error("Failed to load match_raw_stats:", err);
+        console.error("Failed to load detailed team stats:", err);
         if (isMounted) setMetricsLoading(false);
       });
 
@@ -415,13 +444,9 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   }, [viewMode, primaryTeam?.name]);
 
   const handleToggleMetricKey = (key: TeamMetricKey) => {
-    setActiveMetricKeys((prev) => {
-      if (prev.includes(key)) {
-        return prev.filter((k) => k !== key);
-      } else {
-        return [...prev, key];
-      }
-    });
+    setActiveMetricKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
   };
 
   const handleSelectAllMetrics = () => {
@@ -432,7 +457,6 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     setActiveMetricKeys(DEFAULT_ACTIVE_METRICS);
   };
 
-  // Single-metric bar overlay check in Team Metrics mode
   const singleActiveChip = useMemo(() => {
     if (viewMode === "team_metrics" && activeMetricKeys.length === 1) {
       return TEAM_METRIC_CHIPS.find((c) => c.key === activeMetricKeys[0]);
@@ -440,7 +464,6 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     return undefined;
   }, [viewMode, activeMetricKeys]);
 
-  // Detect whether match_raw_stats advanced telemetry is absent (genuine null guard)
   const hasAdvancedRawMetrics = useMemo(() => {
     return teamMetrics.some(
       (pt) =>
@@ -456,91 +479,109 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   const isTeamMetricsRebuilding =
     viewMode === "team_metrics" && !metricsLoading && !hasAdvancedRawMetrics;
 
-  // ---------------------------------------------------------------------------
-  // 1. Comparison Mode Chart Data & Scales
-  // ---------------------------------------------------------------------------
-  const { maxComparisonGamesPlayed, maxComparisonMetricValue } = useMemo(() => {
-    let maxGP = 1;
-    let maxVal = activeComparisonMetric === "PTS" ? 3 : 2;
+  // Theme-aware chart chrome colors (WCAG AA on Light and Dark cards)
+  const gridStroke = isDark ? "#1e293b" : "#cbd5e1";
+  const axisStroke = isDark ? "#64748b" : "#475569";
+  const axisTickColor = isDark ? "#94a3b8" : "#334155";
+  const cursorStroke = isDark ? "#475569" : "#94a3b8";
 
+  // ---------------------------------------------------------------------------
+  // 1. Comparison Mode Chart Data & Shared Y-Axis Scale
+  // ---------------------------------------------------------------------------
+  const activeTeams = useMemo(() => {
+    return teams.filter((t) => selectedTeamIds.includes(t.id));
+  }, [teams, selectedTeamIds]);
+
+  const comparisonColorByTeamId = useMemo(() => {
+    const map = new Map<number, string>();
+    const hexDistance = (a: string, b: string) => {
+      const parse = (hex: string) => {
+        const clean = hex.replace("#", "");
+        const n = parseInt(clean, 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      };
+      if (!/^#[0-9a-fA-F]{6}$/.test(a) || !/^#[0-9a-fA-F]{6}$/.test(b)) return 999;
+      const [r1, g1, b1] = parse(a);
+      const [r2, g2, b2] = parse(b);
+      return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
+    };
+
+    activeTeams.forEach((team, idx) => {
+      let color = getAccessibleTeamColor(team.id, idx, isDark);
+      if (comparisonLayout === "combined" && idx === 1 && activeTeams[0]) {
+        const firstColor = map.get(activeTeams[0].id) ?? getAccessibleTeamColor(activeTeams[0].id, 0, isDark);
+        if (hexDistance(firstColor, color) < 110) {
+          color = isDark ? "#00D2FC" : "#0369A1";
+        }
+      }
+      map.set(team.id, color);
+    });
+    return map;
+  }, [activeTeams, comparisonLayout, isDark]);
+
+  const maxComparisonGamesPlayed = useMemo(() => {
+    let maxGP = 1;
     trajectories.forEach((traj) => {
       if (!selectedTeamIds.includes(traj.team_id)) return;
-
       if (traj.games_played > maxGP) {
         maxGP = traj.games_played;
       }
+    });
+    return maxGP;
+  }, [trajectories, selectedTeamIds]);
 
-      let val = 0;
-      if (activeComparisonMetric === "PTS") {
-        val = Math.max(
-          traj.cumulative_points ?? 0,
-          traj.baseline_points ?? 0,
-          traj.same_opponent_points ?? 0
-        );
-      } else if (activeComparisonMetric === "GF") {
-        val = Math.max(
-          traj.cumulative_goals_for ?? 0,
-          traj.baseline_goals_for ?? 0,
-          traj.same_opponent_goals_for ?? 0
-        );
-      } else if (activeComparisonMetric === "GA") {
-        val = Math.max(
-          traj.cumulative_goals_against ?? 0,
-          traj.baseline_goals_against ?? 0,
-          traj.same_opponent_goals_against ?? 0
-        );
-      }
-
-      if (val > maxVal) {
-        maxVal = val;
+  const latestValueByTeamId = useMemo(() => {
+    const map = new Map<number, { value: number; gamesPlayed: number }>();
+    trajectories.forEach((traj) => {
+      if (!selectedTeamIds.includes(traj.team_id)) return;
+      const value =
+        activeComparisonMetric === "PTS"
+          ? traj.cumulative_points
+          : activeComparisonMetric === "GF"
+          ? traj.cumulative_goals_for
+          : traj.cumulative_goals_against;
+      const prev = map.get(traj.team_id);
+      if (!prev || traj.games_played >= prev.gamesPlayed) {
+        map.set(traj.team_id, { value, gamesPlayed: traj.games_played });
       }
     });
-
-    return { maxComparisonGamesPlayed: maxGP, maxComparisonMetricValue: maxVal };
+    return map;
   }, [trajectories, selectedTeamIds, activeComparisonMetric]);
 
   const comparisonChartData = useMemo(() => {
-    const slots = Array.from({ length: 38 }, (_, i) => ({
+    const slots: Array<Record<string, number>> = Array.from({ length: 38 }, (_, i) => ({
       gamesPlayed: i + 1,
     }));
 
     trajectories.forEach((traj) => {
       if (!selectedTeamIds.includes(traj.team_id)) return;
       const index = traj.games_played - 1;
-      if (slots[index]) {
-        if (activeComparisonMetric === "PTS") {
-          // @ts-ignore
-          slots[index][`team_${traj.team_id}_current`] = traj.cumulative_points;
-          if (traj.baseline_points !== null) {
-            // @ts-ignore
-            slots[index][`team_${traj.team_id}_baseline`] = traj.baseline_points;
-          }
-          if (traj.same_opponent_points !== null) {
-            // @ts-ignore
-            slots[index][`team_${traj.team_id}_sameOpponent`] = traj.same_opponent_points;
-          }
-        } else if (activeComparisonMetric === "GF") {
-          // @ts-ignore
-          slots[index][`team_${traj.team_id}_current`] = traj.cumulative_goals_for;
-          if (traj.baseline_goals_for !== null) {
-            // @ts-ignore
-            slots[index][`team_${traj.team_id}_baseline`] = traj.baseline_goals_for;
-          }
-          if (traj.same_opponent_goals_for !== null) {
-            // @ts-ignore
-            slots[index][`team_${traj.team_id}_sameOpponent`] = traj.same_opponent_goals_for;
-          }
-        } else if (activeComparisonMetric === "GA") {
-          // @ts-ignore
-          slots[index][`team_${traj.team_id}_current`] = traj.cumulative_goals_against;
-          if (traj.baseline_goals_against !== null) {
-            // @ts-ignore
-            slots[index][`team_${traj.team_id}_baseline`] = traj.baseline_goals_against;
-          }
-          if (traj.same_opponent_goals_against !== null) {
-            // @ts-ignore
-            slots[index][`team_${traj.team_id}_sameOpponent`] = traj.same_opponent_goals_against;
-          }
+      const slot = slots[index];
+      if (!slot) return;
+
+      if (activeComparisonMetric === "PTS") {
+        slot[`team_${traj.team_id}_current`] = traj.cumulative_points;
+        if (traj.baseline_points !== null) {
+          slot[`team_${traj.team_id}_baseline`] = traj.baseline_points;
+        }
+        if (traj.same_opponent_points !== null) {
+          slot[`team_${traj.team_id}_sameOpponent`] = traj.same_opponent_points;
+        }
+      } else if (activeComparisonMetric === "GF") {
+        slot[`team_${traj.team_id}_current`] = traj.cumulative_goals_for;
+        if (traj.baseline_goals_for !== null) {
+          slot[`team_${traj.team_id}_baseline`] = traj.baseline_goals_for;
+        }
+        if (traj.same_opponent_goals_for !== null) {
+          slot[`team_${traj.team_id}_sameOpponent`] = traj.same_opponent_goals_for;
+        }
+      } else {
+        slot[`team_${traj.team_id}_current`] = traj.cumulative_goals_against;
+        if (traj.baseline_goals_against !== null) {
+          slot[`team_${traj.team_id}_baseline`] = traj.baseline_goals_against;
+        }
+        if (traj.same_opponent_goals_against !== null) {
+          slot[`team_${traj.team_id}_sameOpponent`] = traj.same_opponent_goals_against;
         }
       }
     });
@@ -548,9 +589,84 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     return slots;
   }, [trajectories, selectedTeamIds, activeComparisonMetric]);
 
-  const activeTeams = useMemo(() => {
-    return teams.filter((t) => selectedTeamIds.includes(t.id));
-  }, [teams, selectedTeamIds]);
+  // Rolling 8 X-Axis window with a guaranteed +1 matchweek trailing buffer slot
+  const comparisonRollingEndGW = Math.max(1, maxComparisonGamesPlayed);
+  const comparisonRollingStartGW = Math.max(1, comparisonRollingEndGW - 7);
+
+  const comparisonXDomain: [number, number] = useMemo(() => {
+    if (zoomMode === "rolling_8") {
+      // Trailing empty week slot guarantees the final dot never sits on the right border
+      return [comparisonRollingStartGW, comparisonRollingEndGW + 1];
+    }
+    if (zoomMode === "season_to_date") {
+      return [1, Math.max(5, Math.min(39, maxComparisonGamesPlayed + 1))];
+    }
+    return [1, 38];
+  }, [zoomMode, comparisonRollingStartGW, comparisonRollingEndGW, maxComparisonGamesPlayed]);
+
+  const visibleComparisonChartData = useMemo(() => {
+    if (zoomMode !== "rolling_8") return comparisonChartData;
+    return comparisonChartData.filter(
+      (row) =>
+        row.gamesPlayed >= comparisonRollingStartGW &&
+        row.gamesPlayed <= comparisonRollingEndGW
+    );
+  }, [comparisonChartData, zoomMode, comparisonRollingStartGW, comparisonRollingEndGW]);
+
+  const comparisonXTicks = useMemo(() => {
+    if (zoomMode !== "rolling_8") return undefined;
+    const ticks: number[] = [];
+    for (let gw = comparisonRollingStartGW; gw <= comparisonRollingEndGW; gw++) {
+      ticks.push(gw);
+    }
+    return ticks;
+  }, [zoomMode, comparisonRollingStartGW, comparisonRollingEndGW]);
+
+  // Shared numeric Y-axis computed strictly across ALL activeTeams for EVERY zoom mode
+  const comparisonYAxis: AxisConfig = useMemo(() => {
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+
+    const rowsToScan =
+      zoomMode === "rolling_8" ? visibleComparisonChartData : comparisonChartData;
+
+    rowsToScan.forEach((row) => {
+      activeTeams.forEach((team) => {
+        const keys = [`team_${team.id}_current`];
+        if (!team.isPromoted) {
+          keys.push(`team_${team.id}_baseline`, `team_${team.id}_sameOpponent`);
+        }
+        keys.forEach((k) => {
+          const val = row[k];
+          if (typeof val === "number" && !Number.isNaN(val)) {
+            minVal = Math.min(minVal, val);
+            maxVal = Math.max(maxVal, val);
+          }
+        });
+      });
+    });
+
+    if (minVal === Infinity || maxVal === -Infinity) {
+      return computeSharedNumericYAxis(0, activeComparisonMetric === "PTS" ? 10 : 4, true);
+    }
+
+    return computeSharedNumericYAxis(minVal, maxVal, zoomMode !== "rolling_8");
+  }, [
+    zoomMode,
+    visibleComparisonChartData,
+    comparisonChartData,
+    activeTeams,
+    activeComparisonMetric,
+  ]);
+
+  const comparisonYLabel =
+    activeComparisonMetric === "PTS"
+      ? "Points"
+      : activeComparisonMetric === "GF"
+      ? "Goals Scored"
+      : "Goals Conceded";
+
+  const comparisonUnitSuffix = activeComparisonMetric === "PTS" ? "pts" : "goals";
 
   // ---------------------------------------------------------------------------
   // 2. Team Metrics Mode Chart Data & Semantic Dual Y-Axis Logic
@@ -561,24 +677,18 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   );
 
   const maxTeamMetricsGamesPlayed = completedTeamMetricsCount > 0 ? completedTeamMetricsCount : 1;
+  const teamMetricsRollingEndGW = Math.max(1, maxTeamMetricsGamesPlayed);
+  const teamMetricsRollingStartGW = Math.max(1, teamMetricsRollingEndGW - 7);
+
   const minVisibleTeamMetricsGW =
-    zoomMode === "rolling_8" ? Math.max(1, maxTeamMetricsGamesPlayed - 7) : 1;
+    zoomMode === "rolling_8" ? teamMetricsRollingStartGW : 1;
   const maxVisibleTeamMetricsGW =
     zoomMode === "rolling_8"
-      ? Math.max(1, maxTeamMetricsGamesPlayed)
+      ? teamMetricsRollingEndGW
       : zoomMode === "season_to_date"
-      ? Math.max(5, Math.min(38, maxTeamMetricsGamesPlayed + 1))
+      ? Math.max(5, Math.min(39, maxTeamMetricsGamesPlayed + 1))
       : 38;
 
-  /**
-   * Semantic Dual-Axis Partitioning:
-   * - Group A (Goals & Value): cum_goals, cum_conceded, cum_xg, cum_axg, cum_points
-   * - Group B (Volume & Actions): cum_shots_total, cum_shots_on_target, cum_corners, cum_fouls
-   * Rule:
-   * - If all active metrics belong to the same semantic group (all Group A or all Group B),
-   *   keep them on a single unified Left Y-Axis for direct comparison.
-   * - Only split onto Left (Group A) and Right (Group B) Y-Axes when active metrics span both groups.
-   */
   const metricAxisConfig = useMemo(() => {
     const peakByKey: Record<TeamMetricKey, number> = { ...DEFAULT_METRIC_PEAKS };
     const minByKey: Record<TeamMetricKey, number> = {} as Record<TeamMetricKey, number>;
@@ -622,7 +732,6 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     let rightKeys: TeamMetricKey[] = [];
 
     if (spansBothGroups) {
-      // Group A (Goals & Value) on Left Y-Axis, Group B (Volume & Actions) on Right Y-Axis
       leftKeys = groupAKeys;
       rightKeys = groupBKeys;
       leftKeys.forEach((k) => {
@@ -632,7 +741,6 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
         axisByKey[k] = "right";
       });
     } else {
-      // All active metrics belong to the same semantic group -> Unified Left Y-Axis
       leftKeys = [...activeMetricKeys];
       rightKeys = [];
       leftKeys.forEach((k) => {
@@ -640,42 +748,31 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
       });
     }
 
-    const leftMax =
-      leftKeys.length > 0 ? Math.max(...leftKeys.map((k) => peakByKey[k])) : 10;
-    const rightMax =
-      rightKeys.length > 0 ? Math.max(...rightKeys.map((k) => peakByKey[k])) : 10;
-    const leftMin =
-      leftKeys.length > 0 ? Math.min(...leftKeys.map((k) => minByKey[k] ?? 0)) : 0;
-    const rightMin =
-      rightKeys.length > 0 ? Math.min(...rightKeys.map((k) => minByKey[k] ?? 0)) : 0;
+    const leftMax = leftKeys.length > 0 ? Math.max(...leftKeys.map((k) => peakByKey[k])) : 10;
+    const rightMax = rightKeys.length > 0 ? Math.max(...rightKeys.map((k) => peakByKey[k])) : 10;
+    const leftMin = leftKeys.length > 0 ? Math.min(...leftKeys.map((k) => minByKey[k] ?? 0)) : 0;
+    const rightMin = rightKeys.length > 0 ? Math.min(...rightKeys.map((k) => minByKey[k] ?? 0)) : 0;
 
-    const computeAxisDomain = (minVal: number, maxVal: number): [number, number] => {
-      if (zoomMode === "rolling_8") {
-        const span = Math.max(1, maxVal - minVal);
-        const pad = Math.max(1, Math.ceil(span * 0.15));
-        const dMin = Math.max(0, Math.floor(minVal - pad));
-        const dMax = Math.max(dMin + 2, Math.ceil(maxVal + pad));
-        return [dMin, dMax];
-      }
-      return [0, Math.max(5, Math.ceil(maxVal * 1.15))];
-    };
-
-    const leftDomain: [number, number] = computeAxisDomain(leftMin, leftMax);
-    const rightDomain: [number, number] = computeAxisDomain(rightMin, rightMax);
+    const leftAxis = computeSharedNumericYAxis(leftMin, leftMax, zoomMode !== "rolling_8");
+    const rightAxis = computeSharedNumericYAxis(rightMin, rightMax, zoomMode !== "rolling_8");
 
     const leftChips = TEAM_METRIC_CHIPS.filter((c) => leftKeys.includes(c.key));
     const rightChips = TEAM_METRIC_CHIPS.filter((c) => rightKeys.includes(c.key));
 
-    const leftColor = leftChips[0]?.color || "#64748b";
-    const rightColor = rightChips[0]?.color || "#64748b";
+    const leftColor = leftChips[0]
+      ? getAccessibleChipColor(leftChips[0].key, leftChips[0].color, isDark)
+      : axisTickColor;
+    const rightColor = rightChips[0]
+      ? getAccessibleChipColor(rightChips[0].key, rightChips[0].color, isDark)
+      : axisTickColor;
 
     const leftLabel =
       leftChips.length > 0
-        ? `${leftChips.map((c) => c.shortLabel).join(" · ")} (Cum.)`
-        : "Cumulative Total";
+        ? `${leftChips.map((c) => c.shortLabel).join(" · ")} (Total)`
+        : "Total";
     const rightLabel =
       rightChips.length > 0
-        ? `${rightChips.map((c) => c.shortLabel).join(" · ")} (Cum.)`
+        ? `${rightChips.map((c) => c.shortLabel).join(" · ")} (Total)`
         : "";
 
     return {
@@ -684,8 +781,8 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
       rightKeys,
       leftChips,
       rightChips,
-      leftDomain,
-      rightDomain,
+      leftDomain: leftAxis.domain,
+      rightDomain: rightAxis.domain,
       leftColor,
       rightColor,
       leftLabel,
@@ -702,6 +799,8 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     showLastYearPace,
     showSameOpponents,
     primaryTeam?.isPromoted,
+    isDark,
+    axisTickColor,
   ]);
 
   const maxSingleMatchMetricValue = useMemo(() => {
@@ -718,7 +817,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   }, [teamMetrics, minVisibleTeamMetricsGW, maxVisibleTeamMetricsGW, singleActiveChip]);
 
   const teamMetricsChartData = useMemo(() => {
-    const slots: any[] = Array.from({ length: 38 }, (_, i) => ({
+    const slots: Array<Record<string, unknown>> = Array.from({ length: 38 }, (_, i) => ({
       gamesPlayed: i + 1,
     }));
 
@@ -735,139 +834,48 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     return slots;
   }, [teamMetrics]);
 
-  // ---------------------------------------------------------------------------
-  // 3. Domains, Animation Timing & Helper Renderers
-  // ---------------------------------------------------------------------------
-  const comparisonXDomain: [number, number] = useMemo(() => {
-    if (zoomMode === "rolling_8") {
-      const endGW = Math.max(1, maxComparisonGamesPlayed);
-      return [Math.max(1, endGW - 7), endGW];
-    }
-    if (zoomMode === "season_to_date") {
-      return [1, Math.max(5, Math.min(38, maxComparisonGamesPlayed + 1))];
-    }
-    return [1, 38];
-  }, [zoomMode, maxComparisonGamesPlayed]);
-
-  const visibleComparisonChartData = useMemo(() => {
-    if (zoomMode !== "rolling_8") return comparisonChartData;
-    const [xStart, xEnd] = comparisonXDomain;
-    return comparisonChartData.filter(
-      (row) => row.gamesPlayed >= xStart && row.gamesPlayed <= xEnd
-    );
-  }, [comparisonChartData, comparisonXDomain, zoomMode]);
-
-  const comparisonYDomain: any = useMemo(() => {
-    if (zoomMode === "full_season") {
-      return [0, "auto"];
-    }
-    if (zoomMode === "rolling_8") {
-      let visibleMin = Infinity;
-      let visibleMax = -Infinity;
-
-      visibleComparisonChartData.forEach((row: Record<string, any>) => {
-        activeTeams.forEach((team) => {
-          const keys = [`team_${team.id}_current`];
-          if (!team.isPromoted) {
-            keys.push(`team_${team.id}_baseline`, `team_${team.id}_sameOpponent`);
-          }
-          keys.forEach((k) => {
-            const val = row[k];
-            if (typeof val === "number" && !Number.isNaN(val)) {
-              visibleMin = Math.min(visibleMin, val);
-              visibleMax = Math.max(visibleMax, val);
-            }
-          });
-        });
-      });
-
-      if (visibleMin === Infinity || visibleMax === -Infinity) {
-        return [0, activeComparisonMetric === "PTS" ? 9 : 3];
-      }
-
-      const span = Math.max(1, visibleMax - visibleMin);
-      const pad = Math.max(1, Math.ceil(span * 0.12));
-      const yMin = Math.max(0, Math.floor(visibleMin - pad));
-      const yMax = Math.max(yMin + 2, Math.ceil(visibleMax + pad));
-      return [yMin, yMax];
-    }
-    return [
-      0,
-      Math.max(
-        activeComparisonMetric === "PTS" ? 9 : 3,
-        maxComparisonMetricValue + Math.ceil(maxComparisonMetricValue * 0.1)
-      ),
-    ];
-  }, [
-    zoomMode,
-    visibleComparisonChartData,
-    activeTeams,
-    activeComparisonMetric,
-    maxComparisonMetricValue,
-  ]);
-
-  const comparisonXTicks = useMemo(() => {
-    if (zoomMode !== "rolling_8") return undefined;
-    const [start, end] = comparisonXDomain;
-    const ticks: number[] = [];
-    for (let gw = start; gw <= end; gw++) {
-      ticks.push(gw);
-    }
-    return ticks;
-  }, [zoomMode, comparisonXDomain]);
-
-  const comparisonYLabel =
-    activeComparisonMetric === "PTS"
-      ? "Points"
-      : activeComparisonMetric === "GF"
-      ? "Goals Scored"
-      : "Goals Conceded";
-
-  const comparisonUnitSuffix = activeComparisonMetric === "PTS" ? "pts" : "goals";
-
+  // Team Metrics X-axis domain with +1 trailing buffer slot in Rolling 8 mode
   const teamMetricsXDomain: [number, number] = [
     minVisibleTeamMetricsGW,
-    maxVisibleTeamMetricsGW,
+    zoomMode === "rolling_8" ? teamMetricsRollingEndGW + 1 : maxVisibleTeamMetricsGW,
   ];
 
   const visibleTeamMetricsChartData = useMemo(() => {
     if (zoomMode !== "rolling_8") return teamMetricsChartData;
     return teamMetricsChartData.filter(
       (row) =>
-        row.gamesPlayed >= minVisibleTeamMetricsGW &&
-        row.gamesPlayed <= maxVisibleTeamMetricsGW
+        Number(row.gamesPlayed) >= teamMetricsRollingStartGW &&
+        Number(row.gamesPlayed) <= teamMetricsRollingEndGW
     );
-  }, [teamMetricsChartData, zoomMode, minVisibleTeamMetricsGW, maxVisibleTeamMetricsGW]);
+  }, [teamMetricsChartData, zoomMode, teamMetricsRollingStartGW, teamMetricsRollingEndGW]);
 
   const teamMetricsXTicks = useMemo(() => {
     if (zoomMode !== "rolling_8") return undefined;
     const ticks: number[] = [];
-    for (let gw = minVisibleTeamMetricsGW; gw <= maxVisibleTeamMetricsGW; gw++) {
+    for (let gw = teamMetricsRollingStartGW; gw <= teamMetricsRollingEndGW; gw++) {
       ticks.push(gw);
     }
     return ticks;
-  }, [zoomMode, minVisibleTeamMetricsGW, maxVisibleTeamMetricsGW]);
+  }, [zoomMode, teamMetricsRollingStartGW, teamMetricsRollingEndGW]);
 
   const singleMatchRightYDomain: [number, number] = [
     0,
     Math.max(4, Math.ceil(maxSingleMatchMetricValue * 1.45)),
   ];
 
-  /**
-   * Renders each gameweek node's classic B&W football and, upon reaching the final
-   * visible completed node for that series, renders the travelling/bouncing football
-   * synchronized via `keyTimes` / `keyPoints` to the exact `stroke-dashoffset` progression.
-   */
+  // ---------------------------------------------------------------------------
+  // 3. Shared Render Helpers
+  // ---------------------------------------------------------------------------
   const renderFootballNode = (
-    dotProps: any,
+    dotProps: { cx?: number; cy?: number; index?: number; value?: unknown; payload?: Record<string, unknown> },
     seriesId: string,
     seriesColor: string,
     maxVisibleGW: number,
-    dataRows: any[],
+    dataRows: Array<Record<string, unknown>>,
     dataKey: string,
     totalDurationMs: number
   ) => {
-    const { cx, cy, index, value } = dotProps;
+    const { cx, cy, index = 0, value } = dotProps;
     if (
       typeof cx !== "number" ||
       typeof cy !== "number" ||
@@ -884,7 +892,6 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
       return <g key={`clipped-${seriesId}-${index}`} />;
     }
 
-    // Determine all valid visible indices for this series
     const validIndices: number[] = [];
     for (let i = 0; i < dataRows.length; i++) {
       const gw = Number(dataRows[i]?.gamesPlayed ?? i + 1);
@@ -904,7 +911,6 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     const totalPoints = validIndices.length;
     const pointOrder = validIndices.indexOf(index);
 
-    // Record pixel coordinate for this series
     if (index === firstValidIndex || !seriesCoordsRef.current[seriesId]) {
       seriesCoordsRef.current[seriesId] = [];
     }
@@ -912,7 +918,6 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
 
     const recordedPoints = seriesCoordsRef.current[seriesId] || [];
 
-    // Compute cumulative chord length ratio up to this node so it unlocks right as the line tip arrives
     let arrivalRatio = totalPoints > 1 ? pointOrder / (totalPoints - 1) : 0;
     if (recordedPoints.length > 1 && pointOrder > 0) {
       let partialLen = 0;
@@ -930,13 +935,10 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     const revealDelayMs = Math.round(arrivalRatio * totalDurationMs);
     const isFinalNode = index === lastValidIndex;
 
-    const kinematics = isFinalNode
-      ? buildSynchronizedBounceKinematics(recordedPoints)
-      : null;
+    const kinematics = isFinalNode ? buildSynchronizedBounceKinematics(recordedPoints) : null;
 
     return (
       <g key={`fb-series-${seriesId}-${bounceAnimKey}-${index}`}>
-        {/* Static anchored B&W football revealed at the exact millisecond the line tip + ball arrive */}
         <g
           transform={`translate(${cx}, ${cy})`}
           className="football-node-reveal"
@@ -944,10 +946,9 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
             animationDelay: `${revealDelayMs}ms`,
           }}
         >
-          <ClassicFootballGraphic r={5.8} seriesColor={seriesColor} />
+          <ClassicFootballGraphic r={5.4} seriesColor={seriesColor} isDark={isDark} />
         </g>
 
-        {/* Lead travelling B&W football pinned to the leading edge of the drawing line */}
         {isFinalNode && kinematics && kinematics.bouncePath && (
           <g
             className="football-traveller-wrapper"
@@ -965,8 +966,9 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
               path={kinematics.bouncePath}
             />
             <ClassicFootballGraphic
-              r={6.8}
+              r={6.4}
               seriesColor={seriesColor}
+              isDark={isDark}
               spinClassName="football-travel-spin"
               spinDurationMs={totalDurationMs}
             />
@@ -976,39 +978,231 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
     );
   };
 
+  const renderComparisonChart = (
+    teamsToPlot: TeamOption[],
+    chartKeySuffix: string,
+    heightClass: string
+  ) => {
+    const metricLabel =
+      activeComparisonMetric === "PTS"
+        ? "PTS"
+        : activeComparisonMetric === "GF"
+        ? "GF"
+        : "GA";
+    const maxVisibleCompGW =
+      zoomMode === "rolling_8" ? comparisonRollingEndGW : comparisonXDomain[1];
+
+    return (
+      <div className={`w-full min-w-0 ${heightClass}`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart
+            key={`comp-${chartKeySuffix}-${bounceAnimKey}`}
+            data={visibleComparisonChartData}
+            margin={{ top: 18, right: 24, left: 6, bottom: 24 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} opacity={0.85} />
+            <XAxis
+              dataKey="gamesPlayed"
+              type="number"
+              domain={comparisonXDomain}
+              ticks={comparisonXTicks}
+              padding={{ left: 12, right: 16 }}
+              allowDecimals={false}
+              allowDataOverflow={true}
+              stroke={axisStroke}
+              tick={{ fill: axisTickColor, fontSize: 11, fontWeight: 600 }}
+              tickCount={
+                zoomMode === "rolling_8"
+                  ? comparisonXTicks?.length ?? 8
+                  : zoomMode === "season_to_date"
+                  ? Math.min(12, comparisonXDomain[1])
+                  : 10
+              }
+              label={{
+                value: "Matches Played",
+                position: "insideBottom",
+                offset: -14,
+                fill: axisTickColor,
+                style: { fontSize: 11, fontWeight: 600 },
+              }}
+            />
+            <YAxis
+              type="number"
+              domain={comparisonYAxis.domain}
+              ticks={comparisonYAxis.ticks}
+              allowDecimals={false}
+              allowDataOverflow={true}
+              stroke={axisStroke}
+              width={48}
+              tick={{ fill: axisTickColor, fontSize: 11, fontWeight: 600 }}
+              label={{
+                value: comparisonYLabel,
+                angle: -90,
+                position: "insideLeft",
+                offset: 10,
+                fill: axisTickColor,
+                style: { fontSize: 11, fontWeight: 600, textAnchor: "middle" },
+              }}
+            />
+            <Tooltip
+              cursor={{ stroke: cursorStroke, strokeWidth: 1, strokeDasharray: "4 4" }}
+              content={({ active, payload, label }) => {
+                if (active && payload && payload.length) {
+                  return (
+                    <div className="z-50 rounded-xl border border-slate-300/90 bg-white/95 p-3 text-slate-900 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-brand-stadium/95 dark:text-slate-100 dark:shadow-2xl">
+                      <p className="mb-2 border-b border-slate-200 pb-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:border-slate-700 dark:text-slate-300">
+                        Matchday {label}
+                      </p>
+                      <div className="flex flex-col gap-1.5">
+                        {payload.map((entry, index) => (
+                          <div
+                            key={`item-${index}`}
+                            className="flex items-center justify-between gap-4 text-xs"
+                          >
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full border border-slate-300 dark:border-slate-600"
+                                style={{ backgroundColor: String(entry.color || "") }}
+                              />
+                              <span className="font-medium text-slate-700 dark:text-slate-300">
+                                {entry.name}:
+                              </span>
+                            </div>
+                            <span className="font-mono font-bold text-slate-950 dark:text-white">
+                              {entry.value} {comparisonUnitSuffix}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              }}
+            />
+
+            {teamsToPlot.map((team) => {
+              const colorIndex = activeTeams.findIndex((t) => t.id === team.id);
+              const baseColor =
+                comparisonColorByTeamId.get(team.id) ??
+                getAccessibleTeamColor(team.id, colorIndex >= 0 ? colorIndex : 0, isDark);
+              const dataKey = `team_${team.id}_current`;
+              const seriesDurationMs = getSeriesAnimDurationMs(
+                visibleComparisonChartData,
+                dataKey,
+                maxVisibleCompGW
+              );
+              const displayName = team.shortName || team.name;
+
+              return (
+                <React.Fragment key={team.id}>
+                  <Line
+                    type="monotone"
+                    dataKey={dataKey}
+                    name={`${displayName} (${metricLabel})`}
+                    stroke={baseColor}
+                    strokeWidth={3}
+                    isAnimationActive={true}
+                    animationDuration={seriesDurationMs}
+                    animationEasing="linear"
+                    dot={(dotProps) =>
+                      renderFootballNode(
+                        dotProps,
+                        `comp-${chartKeySuffix}-${team.id}`,
+                        baseColor,
+                        maxVisibleCompGW,
+                        visibleComparisonChartData,
+                        dataKey,
+                        seriesDurationMs
+                      )
+                    }
+                    activeDot={(dotProps: { cx?: number; cy?: number }) => {
+                      if (typeof dotProps.cx !== "number" || typeof dotProps.cy !== "number") {
+                        return <g />;
+                      }
+                      return (
+                        <g transform={`translate(${dotProps.cx}, ${dotProps.cy})`}>
+                          <ClassicFootballGraphic
+                            r={7.2}
+                            seriesColor={baseColor}
+                            isDark={isDark}
+                            isActive={true}
+                          />
+                        </g>
+                      );
+                    }}
+                    connectNulls
+                  />
+                  {!team.isPromoted && (
+                    <>
+                      <Line
+                        type="monotone"
+                        dataKey={`team_${team.id}_baseline`}
+                        name={`${displayName} (Last Season)`}
+                        stroke={baseColor}
+                        strokeWidth={1.6}
+                        strokeOpacity={0.78}
+                        strokeDasharray="5 5"
+                        dot={{ r: 2, fill: baseColor }}
+                        connectNulls
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey={`team_${team.id}_sameOpponent`}
+                        name={`${displayName} (Same Opponents)`}
+                        stroke={baseColor}
+                        strokeWidth={1.6}
+                        strokeOpacity={0.68}
+                        strokeDasharray="2 3"
+                        dot={{ r: 2, fill: baseColor }}
+                        connectNulls
+                      />
+                    </>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    );
+  };
+
+  const windowCaption =
+    zoomMode === "rolling_8"
+      ? `Rolling 8: GW ${
+          viewMode === "comparison"
+            ? `${comparisonRollingStartGW}–${comparisonRollingEndGW}`
+            : `${teamMetricsRollingStartGW}–${teamMetricsRollingEndGW}`
+        }`
+      : zoomMode === "season_to_date"
+      ? `Season-to-Date: GW 1–${
+          viewMode === "comparison" ? maxComparisonGamesPlayed : maxTeamMetricsGamesPlayed
+        }`
+      : "Full Season: GW 1–38";
+
+  const isMultiTeamComparison = viewMode === "comparison" && activeTeams.length >= 2;
+  const showSideBySide = isMultiTeamComparison && comparisonLayout === "side_by_side";
+
   return (
-    <div className="w-full flex flex-col p-4 bg-slate-950">
+    <section
+      aria-label="Season trajectory chart"
+      className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm shadow-sky-950/[0.04] backdrop-blur-md sm:p-6 dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none"
+    >
       {/* Keyframes for progressive node reveal & spinning/bouncing travelling football (CLS = 0) */}
       <style>{`
         @keyframes footballNodeReveal {
-          0% {
-            opacity: 0;
-            transform: scale(0.3);
-          }
-          65% {
-            opacity: 1;
-            transform: scale(1.18);
-          }
-          100% {
-            opacity: 1;
-            transform: scale(1);
-          }
+          0% { opacity: 0; transform: scale(0.3); }
+          65% { opacity: 1; transform: scale(1.18); }
+          100% { opacity: 1; transform: scale(1); }
         }
         @keyframes footballTravelSpin {
-          0% {
-            transform: rotate(0deg);
-          }
-          100% {
-            transform: rotate(1080deg);
-          }
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(1080deg); }
         }
         @keyframes footballTravellerFade {
-          0%, 92% {
-            opacity: 1;
-          }
-          100% {
-            opacity: 0;
-          }
+          0%, 92% { opacity: 1; }
+          100% { opacity: 0; }
         }
         .football-node-reveal > g {
           transform-box: fill-box;
@@ -1038,42 +1232,45 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
         }
       `}</style>
 
-      {/* High-Level View Mode Switcher Pill */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-900 mb-4">
-        <div className="flex items-center bg-slate-900 p-1 rounded-xl border border-slate-800 shadow-sm">
+      {/* Primary Toolbar: View Mode Switcher & Zoom Window */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800/80">
+        <div
+          role="group"
+          aria-label="Chart mode"
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 dark:border-slate-800 dark:bg-brand-black/80"
+        >
           <button
             type="button"
+            aria-pressed={viewMode === "comparison"}
             onClick={() => handleSetViewMode("comparison")}
-            className={`flex items-center gap-2 px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${
+            className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:focus-visible:ring-brand-green ${
               viewMode === "comparison"
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
+                ? "bg-brand-green-day text-white shadow-sm dark:bg-brand-green dark:text-brand-black"
+                : "text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100"
             }`}
           >
-            <span>⇄</span>
-            <span>Team Comparison</span>
+            Team Comparison
           </button>
           <button
             type="button"
+            aria-pressed={viewMode === "team_metrics"}
             onClick={() => handleSetViewMode("team_metrics")}
-            className={`flex items-center gap-2 px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${
+            className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:focus-visible:ring-brand-green ${
               viewMode === "team_metrics"
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
+                ? "bg-brand-green-day text-white shadow-sm dark:bg-brand-green dark:text-brand-black"
+                : "text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100"
             }`}
           >
-            <span>📊</span>
-            <span>Team Metrics</span>
+            Team Metrics
           </button>
         </div>
 
-        {/* 3-Way Zoom Segmented Control (Rolling 8 / Season-to-Date / Full Season) */}
         {!isTeamMetricsRebuilding && (
           <div className="flex flex-wrap items-center gap-3">
             <div
               role="group"
-              aria-label="Trajectory zoom window"
-              className="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-800 shadow-sm"
+              aria-label="Chart time window"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 dark:border-slate-800 dark:bg-brand-black/80"
             >
               {(
                 [
@@ -1089,10 +1286,10 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                     type="button"
                     onClick={() => setZoomMode(opt.id)}
                     aria-pressed={active}
-                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:focus-visible:ring-brand-green ${
                       active
-                        ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                        : "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                        ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80 dark:bg-brand-stadium dark:text-white dark:ring-slate-700"
+                        : "text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100"
                     }`}
                   >
                     {opt.label}
@@ -1100,723 +1297,712 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                 );
               })}
             </div>
-            <span className="text-slate-400 text-xs font-medium hidden sm:inline">
-              {zoomMode === "rolling_8"
-                ? `Rolling 8: GW ${
-                    viewMode === "comparison"
-                      ? `${comparisonXDomain[0]}–${comparisonXDomain[1]}`
-                      : `${teamMetricsXDomain[0]}–${teamMetricsXDomain[1]}`
-                  }`
-                : zoomMode === "season_to_date"
-                ? `Season-to-Date: GW 1–${
-                    viewMode === "comparison"
-                      ? comparisonXDomain[1]
-                      : teamMetricsXDomain[1]
-                  }`
-                : "Full Season: GW 1–38"}
+            <span className="hidden font-mono text-xs font-semibold text-slate-600 sm:inline dark:text-slate-400">
+              {windowCaption}
             </span>
           </div>
         )}
       </div>
 
-      {/* Unified Empty State when Team Metrics raw telemetry is rebuilding */}
+      {/* Empty State when detailed Team Metrics feed is being updated */}
       {isTeamMetricsRebuilding ? (
-        <div className="my-2 flex min-h-[380px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-6 py-12 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-amber-100/80 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
-            Data Rebuild In Progress
+        <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/90 px-6 py-12 text-center dark:border-slate-700 dark:bg-brand-black/55">
+          <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-amber-100/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-amber-400" />
+            Feed Updating
           </span>
 
           <h3 className="mt-4 text-xl font-black tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-            Advanced Metrics Rebuilding
+            Detailed Club Stats Updating
           </h3>
 
           <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-            Per-match xG, shots, and corners telemetry are temporarily unavailable while we
-            rebuild our V2 data pipeline on verified match statistics. Season Points, Goals For,
-            and Goals Against trajectories remain live in Comparison Mode.
+            Per-match chance quality, shots, and corners are temporarily unavailable while we are
+            updating our detailed match stats feed. Season Points, Goals Scored, and Goals Conceded
+            remain live in Team Comparison.
           </p>
 
           <button
             type="button"
             onClick={() => handleSetViewMode("comparison")}
-            className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-600/20 transition-all hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 dark:bg-emerald-500 dark:text-slate-950 dark:shadow-emerald-500/20 dark:hover:bg-emerald-400 dark:focus-visible:ring-offset-slate-950"
+            className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-brand-green-day px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#00692B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:bg-brand-green dark:text-brand-black dark:hover:bg-[#19D666]"
           >
-            <span>⇄</span>
-            <span>Switch to Comparison Mode</span>
+            <span>Back to Team Comparison</span>
           </button>
         </div>
       ) : (
         <>
           {/* Mode Specific Controls */}
-      {viewMode === "comparison" ? (
-        <div className="mb-4">
-          <MetricToggle
-            selectedMetric={activeComparisonMetric}
-            onChange={setActiveComparisonMetric}
-          />
-        </div>
-      ) : (
-        <div className="mb-4 flex flex-col gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Active Club Badge (Selected via the unified TeamSelectorBar above) */}
-            {primaryTeam && (
-              <div className="flex items-center gap-2.5 bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-lg">
-                <GenericTeamCrest team={primaryTeam} size={24} />
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-100">
-                    {primaryTeam.name}
+          {viewMode === "comparison" ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <MetricToggle
+                selectedMetric={activeComparisonMetric}
+                onChange={setActiveComparisonMetric}
+              />
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div
+                  role="group"
+                  aria-label="Comparison chart layout"
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 dark:border-slate-800 dark:bg-brand-black/80"
+                >
+                  {(
+                    [
+                      { id: "side_by_side", label: "Side-by-Side" },
+                      { id: "combined", label: "Combined" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = comparisonLayout === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setComparisonLayout(opt.id)}
+                        className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:focus-visible:ring-brand-green ${
+                          active
+                            ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80 dark:bg-brand-stadium dark:text-white dark:ring-slate-700"
+                            : "text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {showSideBySide && (
+                  <span className="inline-flex items-center rounded-full border border-brand-cyan-day/25 bg-brand-cyan-day/10 px-2.5 py-1 text-[11px] font-bold text-brand-cyan-day dark:border-brand-cyan/30 dark:bg-brand-cyan/15 dark:text-brand-cyan">
+                    Shared Y-axis ({comparisonYAxis.domain[0]}–{comparisonYAxis.domain[1]})
                   </span>
-                  {primaryTeam.isPromoted && (
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                      Promoted
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="mb-4 flex flex-col gap-3 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-brand-black/55">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {primaryTeam && (
+                  <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm dark:border-slate-700 dark:bg-brand-stadium">
+                    <GenericTeamCrest team={primaryTeam} size={24} />
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      {primaryTeam.name}
                     </span>
-                  )}
+                    {primaryTeam.isPromoted && (
+                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                        Promoted
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-bold text-slate-600 dark:text-slate-400">Lines:</span>
+                  <label className="inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-800 transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-brand-stadium dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={showCurrentProgress}
+                      onChange={(e) => setShowCurrentProgress(e.target.checked)}
+                      className="h-3.5 w-3.5 cursor-pointer rounded accent-brand-green-day dark:accent-brand-green"
+                    />
+                    <span>This Season</span>
+                  </label>
+
+                  <label
+                    className={`inline-flex select-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-800 transition-colors dark:border-slate-700 dark:bg-brand-stadium dark:text-slate-200 ${
+                      primaryTeam?.isPromoted
+                        ? "cursor-not-allowed opacity-50"
+                        : "cursor-pointer hover:border-slate-300"
+                    }`}
+                    title={
+                      primaryTeam?.isPromoted
+                        ? "Newly promoted clubs do not have a prior Premier League season"
+                        : "Same matchweek stage last season"
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={showLastYearPace && !primaryTeam?.isPromoted}
+                      disabled={Boolean(primaryTeam?.isPromoted)}
+                      onChange={(e) => setShowLastYearPace(e.target.checked)}
+                      className="h-3.5 w-3.5 cursor-pointer rounded accent-brand-green-day disabled:cursor-not-allowed disabled:opacity-50 dark:accent-brand-green"
+                    />
+                    <span>Last Season</span>
+                  </label>
+
+                  <label
+                    className={`inline-flex select-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-800 transition-colors dark:border-slate-700 dark:bg-brand-stadium dark:text-slate-200 ${
+                      primaryTeam?.isPromoted
+                        ? "cursor-not-allowed opacity-50"
+                        : "cursor-pointer hover:border-slate-300"
+                    }`}
+                    title={
+                      primaryTeam?.isPromoted
+                        ? "Newly promoted clubs do not have a prior Premier League season"
+                        : "Same opponents faced last season (promoted clubs matched to relegated spots)"
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={showSameOpponents && !primaryTeam?.isPromoted}
+                      disabled={Boolean(primaryTeam?.isPromoted)}
+                      onChange={(e) => setShowSameOpponents(e.target.checked)}
+                      className="h-3.5 w-3.5 cursor-pointer rounded accent-brand-green-day disabled:cursor-not-allowed disabled:opacity-50 dark:accent-brand-green"
+                    />
+                    <span>Same Opponents</span>
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  <button
+                    type="button"
+                    onClick={handleResetMetrics}
+                    className="cursor-pointer transition-colors hover:text-slate-900 hover:underline dark:hover:text-white"
+                  >
+                    Reset Defaults
+                  </button>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                    •
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSelectAllMetrics}
+                    className="cursor-pointer transition-colors hover:text-slate-900 hover:underline dark:hover:text-white"
+                  >
+                    Select All
+                  </button>
                 </div>
               </div>
+
+              <div className="pt-0.5">
+                <TeamMetricChips
+                  activeKeys={activeMetricKeys}
+                  onToggleKey={handleToggleMetricKey}
+                  isDark={isDark}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Legend & Summary Sub-Header */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3 text-xs text-slate-600 dark:border-slate-800/80 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-block h-0.5 w-5 rounded bg-slate-800 dark:bg-slate-100" />
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  This Season
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="inline-block w-5 border-t-2 border-dashed border-slate-500 dark:border-slate-400" />
+                <span>Last Season</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="inline-block w-5 border-t-2 border-dotted border-slate-500 dark:border-slate-400" />
+                <span>Same Opponents</span>
+              </div>
+              {singleActiveChip && (
+                <div className="flex items-center gap-2">
+                  <span
+                    className="inline-block h-3 w-3.5 rounded-sm border"
+                    style={{
+                      backgroundColor: `${getAccessibleChipColor(singleActiveChip.key, singleActiveChip.color, isDark)}35`,
+                      borderColor: getAccessibleChipColor(
+                        singleActiveChip.key,
+                        singleActiveChip.color,
+                        isDark
+                      ),
+                    }}
+                  />
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    Per-Match {singleActiveChip.shortLabel} (Bars)
+                  </span>
+                </div>
+              )}
+              {viewMode === "team_metrics" && metricAxisConfig.hasMultiMetricRightAxis && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] dark:border-slate-800 dark:bg-brand-black/70">
+                  <span className="font-semibold text-slate-600 dark:text-slate-400">
+                    Left axis:
+                  </span>
+                  {metricAxisConfig.leftChips.map((c: MetricChipConfig) => (
+                    <span
+                      key={c.key}
+                      className="font-bold"
+                      style={{ color: getAccessibleChipColor(c.key, c.color, isDark) }}
+                    >
+                      {c.shortLabel}
+                    </span>
+                  ))}
+                  <span className="text-slate-300 dark:text-slate-700">|</span>
+                  <span className="font-semibold text-slate-600 dark:text-slate-400">
+                    Right axis:
+                  </span>
+                  {metricAxisConfig.rightChips.map((c: MetricChipConfig) => (
+                    <span
+                      key={c.key}
+                      className="font-bold"
+                      style={{ color: getAccessibleChipColor(c.key, c.color, isDark) }}
+                    >
+                      {c.shortLabel}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {viewMode === "team_metrics" && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {primaryTeam?.name}
+                </span>
+                <span aria-hidden="true">•</span>
+                <span>{completedTeamMetricsCount} completed matches</span>
+                <span aria-hidden="true">•</span>
+                <span>{activeMetricKeys.length} stats shown</span>
+              </div>
             )}
-
-            {/* Comparison Baseline Layer Checkboxes */}
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="text-slate-400 font-semibold">Baselines:</span>
-              <label className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700/80 text-slate-200 cursor-pointer select-none hover:border-slate-600 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={showCurrentProgress}
-                  onChange={(e) => setShowCurrentProgress(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
-                />
-                <span className="font-medium">Current Progress</span>
-              </label>
-
-              <label
-                className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700/80 text-slate-200 select-none transition-colors ${
-                  primaryTeam?.isPromoted
-                    ? "opacity-50 cursor-not-allowed"
-                    : "cursor-pointer hover:border-slate-600"
-                }`}
-                title={
-                  primaryTeam?.isPromoted
-                    ? "Promoted club has no prior Premier League baseline"
-                    : "Same Gameweek Stage in previous season"
-                }
-              >
-                <input
-                  type="checkbox"
-                  checked={showLastYearPace && !primaryTeam?.isPromoted}
-                  disabled={Boolean(primaryTeam?.isPromoted)}
-                  onChange={(e) => setShowLastYearPace(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                />
-                <span className="font-medium">Last Year&apos;s Pace</span>
-              </label>
-
-              <label
-                className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700/80 text-slate-200 select-none transition-colors ${
-                  primaryTeam?.isPromoted
-                    ? "opacity-50 cursor-not-allowed"
-                    : "cursor-pointer hover:border-slate-600"
-                }`}
-                title={
-                  primaryTeam?.isPromoted
-                    ? "Promoted club has no prior Premier League baseline"
-                    : "Equivalent Opponents in previous season via relegated_replacements"
-                }
-              >
-                <input
-                  type="checkbox"
-                  checked={showSameOpponents && !primaryTeam?.isPromoted}
-                  disabled={Boolean(primaryTeam?.isPromoted)}
-                  onChange={(e) => setShowSameOpponents(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                />
-                <span className="font-medium">Same Opponents</span>
-              </label>
-            </div>
-
-            {/* Quick Series Actions */}
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <button
-                type="button"
-                onClick={handleResetMetrics}
-                className="hover:text-slate-200 hover:underline transition-colors"
-              >
-                Reset Defaults
-              </button>
-              <span className="text-slate-600">•</span>
-              <button
-                type="button"
-                onClick={handleSelectAllMetrics}
-                className="hover:text-slate-200 hover:underline transition-colors"
-              >
-                Select All
-              </button>
-            </div>
           </div>
 
-          {/* Interactive Multi-Select Metric Toggle Chips */}
-          <div className="pt-1">
-            <TeamMetricChips
-              activeKeys={activeMetricKeys}
-              onToggleKey={handleToggleMetricKey}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Legend & Summary Sub-Header */}
-      <div className="flex flex-wrap gap-4 items-center justify-between pb-3 text-xs text-slate-400 border-b border-slate-900 mb-2">
-        <div className="flex flex-wrap items-center gap-6">
-          <div className="flex items-center gap-2">
-            <span className="w-4 h-0.5 bg-slate-200 inline-block"></span>
-            <span>Current Progress (⚽ Classic B&amp;W Football Nodes)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-4 h-0.5 border-t-2 border-dashed border-slate-400 inline-block"></span>
-            <span>Last Year&apos;s Pace</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-4 h-0.5 border-t-2 border-dotted border-slate-400 inline-block"></span>
-            <span>Same Opponents</span>
-          </div>
-          {singleActiveChip && (
-            <div className="flex items-center gap-2">
-              <span
-                className="w-3.5 h-3 rounded-sm inline-block border"
-                style={{
-                  backgroundColor: `${singleActiveChip.color}40`,
-                  borderColor: singleActiveChip.color,
-                }}
-              />
-              <span className="text-slate-300 font-medium">
-                Per-Game {singleActiveChip.shortLabel} (Right Axis Bars)
-              </span>
-            </div>
-          )}
-          {viewMode === "team_metrics" && metricAxisConfig.hasMultiMetricRightAxis && (
-            <div className="flex flex-wrap items-center gap-2 text-[11px] bg-slate-900/90 border border-slate-800 px-2.5 py-1 rounded-lg">
-              <span className="text-slate-400 font-semibold">Left Axis (Goals &amp; Value):</span>
-              {metricAxisConfig.leftChips.map((c: MetricChipConfig) => (
-                <span key={c.key} className="font-bold" style={{ color: c.color }}>
-                  {c.shortLabel}
-                </span>
-              ))}
-              <span className="text-slate-600">|</span>
-              <span className="text-slate-400 font-semibold">Right Axis (Volume &amp; Actions):</span>
-              {metricAxisConfig.rightChips.map((c: MetricChipConfig) => (
-                <span key={c.key} className="font-bold" style={{ color: c.color }}>
-                  {c.shortLabel}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {viewMode === "team_metrics" && (
-          <div className="flex flex-wrap items-center gap-2 text-slate-400 text-[11px]">
-            <span className="font-semibold text-slate-200">{primaryTeam?.name}</span>
-            <span>•</span>
-            <span>
-              {completedTeamMetricsCount} completed fixtures from{" "}
-              <code className="text-emerald-400 font-mono text-[11px]">match_raw_stats</code>
-            </span>
-            <span>•</span>
-            <span className="text-slate-500 italic">
-              {activeMetricKeys.length} series active
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Main Chart Canvas */}
-      <div className="w-full h-[400px] sm:h-[500px] relative">
-        {viewMode === "team_metrics" && metricsLoading ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-slate-950/80 z-20 text-slate-400 text-sm">
-            <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-              <span>Loading club match telemetry...</span>
-            </div>
-          </div>
-        ) : null}
-
-        {viewMode === "team_metrics" &&
-        (activeMetricKeys.length === 0 ||
-          (!showCurrentProgress &&
-            (!showLastYearPace || primaryTeam?.isPromoted) &&
-            (!showSameOpponents || primaryTeam?.isPromoted))) ? (
-          <div className="h-full flex flex-col items-center justify-center text-center p-8 text-slate-500">
-            <p className="text-base font-medium text-slate-400 mb-1">
-              {activeMetricKeys.length === 0
-                ? "No metrics active"
-                : "No comparison baseline selected"}
-            </p>
-            <p className="text-xs">
-              {activeMetricKeys.length === 0
-                ? "Click one or more chips above to render data lines on the chart."
-                : "Check at least one baseline toggle above (e.g. Current Progress) to display curves."}
-            </p>
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            {viewMode === "comparison" ? (
-              <LineChart
-                key={`comp-chart-${bounceAnimKey}`}
-                data={visibleComparisonChartData}
-                margin={{ top: 18, right: 30, left: 10, bottom: 20 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" opacity={0.7} />
-                <XAxis
-                  dataKey="gamesPlayed"
-                  type="number"
-                  domain={comparisonXDomain}
-                  ticks={comparisonXTicks}
-                  allowDecimals={false}
-                  allowDataOverflow={true}
-                  stroke="#64748b"
-                  tickCount={
-                    zoomMode === "rolling_8"
-                      ? comparisonXTicks?.length ?? 8
-                      : zoomMode === "season_to_date"
-                      ? (comparisonXDomain[1] as number)
-                      : 19
-                  }
-                  label={{
-                    value: "Matches Played",
-                    position: "insideBottom",
-                    offset: -10,
-                    fill: "#64748b",
-                  }}
-                />
-                <YAxis
-                  type="number"
-                  domain={comparisonYDomain}
-                  allowDataOverflow={true}
-                  stroke="#64748b"
-                  tickCount={zoomMode === "full_season" ? 10 : 6}
-                  label={{
-                    value: comparisonYLabel,
-                    angle: -90,
-                    position: "insideLeft",
-                    fill: "#64748b",
-                  }}
-                />
-                <Tooltip
-                  cursor={{ stroke: "#334155", strokeWidth: 1, strokeDasharray: "4 4" }}
-                  content={({ active, payload, label }) => {
-                    if (active && payload && payload.length) {
-                      return (
-                        <div className="bg-slate-900 border border-slate-700 rounded-xl p-3 shadow-xl z-50">
-                          <p className="text-slate-300 font-semibold mb-2 border-b border-slate-800 pb-1">
-                            Matchday {label}
-                          </p>
-                          <div className="flex flex-col gap-1.5">
-                            {payload.map((entry: any, index: number) => (
-                              <div
-                                key={`item-${index}`}
-                                className="flex items-center gap-2 text-sm text-slate-100"
-                              >
-                                <span
-                                  className="w-3 h-3 rounded-full border border-slate-400 shadow-sm flex-shrink-0"
-                                  style={{ backgroundColor: entry.color }}
-                                ></span>
-                                <span className="font-medium">{entry.name}:</span>
-                                <span className="font-bold">
-                                  {entry.value} {comparisonUnitSuffix}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-
+          {/* Main Chart Canvas */}
+          {viewMode === "comparison" ? (
+            showSideBySide ? (
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 {activeTeams.map((team, idx) => {
-                  const baseColor = getTeamColor(team.id, idx);
-                  const metricLabel =
-                    activeComparisonMetric === "PTS"
-                      ? "PTS"
-                      : activeComparisonMetric === "GF"
-                      ? "GF"
-                      : "GA";
-                  const dataKey = `team_${team.id}_current`;
-                  const maxVisibleCompGW = comparisonXDomain[1] as number;
-                  const seriesDurationMs = getSeriesAnimDurationMs(
-                    visibleComparisonChartData,
-                    dataKey,
-                    maxVisibleCompGW
-                  );
+                  const clubColor = getAccessibleTeamColor(team.id, idx, isDark);
+                  const latest = latestValueByTeamId.get(team.id);
 
                   return (
-                    <React.Fragment key={team.id}>
-                      <Line
-                        type="monotone"
-                        dataKey={dataKey}
-                        name={`${team.shortName} (${metricLabel})`}
-                        stroke={baseColor}
-                        strokeWidth={3}
-                        isAnimationActive={true}
-                        animationDuration={seriesDurationMs}
-                        animationEasing="linear"
-                        dot={(dotProps: any) =>
-                          renderFootballNode(
-                            dotProps,
-                            `comp-${team.id}`,
-                            baseColor,
-                            maxVisibleCompGW,
-                            visibleComparisonChartData,
-                            dataKey,
-                            seriesDurationMs
-                          )
-                        }
-                        activeDot={(dotProps: any) => {
-                          if (
-                            typeof dotProps.cx !== "number" ||
-                            typeof dotProps.cy !== "number"
-                          ) {
-                            return <g />;
-                          }
-                          return (
-                            <g transform={`translate(${dotProps.cx}, ${dotProps.cy})`}>
-                              <ClassicFootballGraphic
-                                r={7.5}
-                                seriesColor={baseColor}
-                                isActive={true}
+                    <div
+                      key={team.id}
+                      className="min-w-0 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-brand-black/60"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <GenericTeamCrest team={team} size={28} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: clubColor }}
                               />
-                            </g>
-                          );
-                        }}
-                        connectNulls
-                      />
-                      {!team.isPromoted && (
-                        <>
-                          <Line
-                            type="monotone"
-                            dataKey={`team_${team.id}_baseline`}
-                            name={`${team.shortName} (Last Year ${metricLabel})`}
-                            stroke={baseColor}
-                            strokeWidth={1.5}
-                            strokeDasharray="5 5"
-                            dot={{ r: 2 }}
-                            connectNulls
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey={`team_${team.id}_sameOpponent`}
-                            name={`${team.shortName} (Opponents Eq. ${metricLabel})`}
-                            stroke={baseColor}
-                            strokeWidth={1.5}
-                            strokeDasharray="2 3"
-                            dot={{ r: 2 }}
-                            connectNulls
-                          />
-                        </>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </LineChart>
-            ) : (
-              <ComposedChart
-                key={`metrics-chart-${bounceAnimKey}`}
-                data={visibleTeamMetricsChartData}
-                margin={{
-                  top: 18,
-                  right:
-                    singleActiveChip || metricAxisConfig.hasMultiMetricRightAxis ? 52 : 30,
-                  left: 14,
-                  bottom: 20,
-                }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" opacity={0.7} />
-                <XAxis
-                  dataKey="gamesPlayed"
-                  type="number"
-                  domain={teamMetricsXDomain}
-                  ticks={teamMetricsXTicks}
-                  allowDecimals={false}
-                  allowDataOverflow={true}
-                  stroke="#64748b"
-                  tickCount={
-                    zoomMode === "rolling_8"
-                      ? teamMetricsXTicks?.length ?? 8
-                      : zoomMode === "season_to_date"
-                      ? (teamMetricsXDomain[1] as number)
-                      : 19
-                  }
-                  label={{
-                    value: "Matches Played",
-                    position: "insideBottom",
-                    offset: -10,
-                    fill: "#64748b",
-                  }}
-                />
-
-                {/* Left Y-Axis: Color-matched to Left metric group */}
-                <YAxis
-                  yAxisId="left"
-                  type="number"
-                  domain={metricAxisConfig.leftDomain}
-                  allowDataOverflow={true}
-                  stroke={metricAxisConfig.leftColor}
-                  tick={{
-                    fill: metricAxisConfig.leftColor,
-                    fontSize: 11,
-                    fontWeight: 600,
-                  }}
-                  tickCount={zoomMode === "full_season" ? 8 : 6}
-                  label={{
-                    value: metricAxisConfig.leftLabel,
-                    angle: -90,
-                    position: "insideLeft",
-                    fill: metricAxisConfig.leftColor,
-                    style: { fontSize: 11, fontWeight: 700 },
-                  }}
-                />
-
-                {/* Right Y-Axis (Mode A): Single-Metric Per-Match Bar Scale */}
-                {singleActiveChip && (
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    type="number"
-                    domain={singleMatchRightYDomain}
-                    allowDataOverflow={true}
-                    stroke={singleActiveChip.color}
-                    tick={{
-                      fill: singleActiveChip.color,
-                      fontSize: 11,
-                      fontWeight: 600,
-                    }}
-                    tickCount={5}
-                    label={{
-                      value: `Per Match (${singleActiveChip.shortLabel})`,
-                      angle: 90,
-                      position: "insideRight",
-                      fill: singleActiveChip.color,
-                      style: { fontSize: 11, fontWeight: 700 },
-                    }}
-                  />
-                )}
-
-                {/* Right Y-Axis (Mode B): Semantic Group B (Volume & Actions) Cumulative Scale */}
-                {!singleActiveChip && metricAxisConfig.hasMultiMetricRightAxis && (
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    type="number"
-                    domain={metricAxisConfig.rightDomain}
-                    allowDataOverflow={true}
-                    stroke={metricAxisConfig.rightColor}
-                    tick={{
-                      fill: metricAxisConfig.rightColor,
-                      fontSize: 11,
-                      fontWeight: 600,
-                    }}
-                    tickCount={zoomMode === "full_season" ? 8 : 6}
-                    label={{
-                      value: metricAxisConfig.rightLabel,
-                      angle: 90,
-                      position: "insideRight",
-                      fill: metricAxisConfig.rightColor,
-                      style: { fontSize: 11, fontWeight: 700 },
-                    }}
-                  />
-                )}
-
-                <Tooltip
-                  cursor={{ stroke: "#334155", strokeWidth: 1, strokeDasharray: "4 4" }}
-                  content={({ active, payload, label }) => {
-                    if (active && payload && payload.length) {
-                      const pointData = payload[0]?.payload as TeamMetricPoint | undefined;
-                      return (
-                        <div className="bg-slate-900 border border-slate-700 rounded-xl p-3 shadow-2xl z-50 min-w-[240px]">
-                          <div className="border-b border-slate-800 pb-2 mb-2 flex flex-col gap-0.5">
-                            <p className="text-slate-200 font-bold text-xs uppercase tracking-wider">
-                              Matchday {label}
-                            </p>
-                            {pointData?.score_display && (
-                              <p className="text-xs font-semibold text-emerald-400">
-                                Current: {pointData.score_display}
-                              </p>
-                            )}
-                            {showLastYearPace && pointData?.baseline_score_display && (
-                              <p className="text-[11px] text-slate-400">
-                                Last Year GW {label}: {pointData.baseline_score_display}
-                              </p>
-                            )}
-                            {showSameOpponents && pointData?.same_opp_score_display && (
-                              <p className="text-[11px] text-slate-400">
-                                Opponents Eq.: {pointData.same_opp_score_display}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            {payload
-                              .filter((entry: any) => entry.value !== null && entry.value !== undefined)
-                              .map((entry: any, index: number) => {
-                                const rawKey = String(entry.dataKey || "");
-                                const baseKey = rawKey.replace(/(_baseline|_same_opp)$/, "") as TeamMetricKey;
-                                const chip =
-                                  TEAM_METRIC_CHIPS.find((c) => c.key === baseKey) ||
-                                  TEAM_METRIC_CHIPS.find((c) => c.matchKey === rawKey);
-                                const formattedVal = chip?.isFloat
-                                  ? Number(entry.value).toFixed(2)
-                                  : entry.value;
-                              const unit = chip?.unit ? ` ${chip.unit}` : "";
-                              const axisSide =
-                                metricAxisConfig.hasMultiMetricRightAxis && chip
-                                  ? metricAxisConfig.axisByKey[chip.key] === "right"
-                                    ? " (R)"
-                                    : " (L)"
-                                  : "";
-
-                              return (
-                                <div
-                                  key={`metric-${index}`}
-                                  className="flex items-center justify-between gap-4 text-xs"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <span
-                                      className="w-2.5 h-2.5 rounded-full shadow-sm flex-shrink-0"
-                                      style={{ backgroundColor: entry.color || chip?.color }}
-                                    />
-                                    <span className="text-slate-300 font-medium">
-                                      {entry.name}
-                                      {axisSide}:
-                                    </span>
-                                  </div>
-                                  <span className="font-mono font-bold text-slate-100">
-                                    {formattedVal}
-                                    {unit}
-                                  </span>
-                                </div>
-                              );
-                            })}
+                              <h3 className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
+                                {team.shortName || team.name}
+                              </h3>
+                              {team.isPromoted && (
+                                <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                                  Promoted
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
 
-                {/* Semi-transparent Per-Gameweek Bar Overlay when 1 metric is selected */}
-                {singleActiveChip && (
-                  <Bar
-                    yAxisId="right"
-                    dataKey={singleActiveChip.matchKey}
-                    name={`Matchday ${singleActiveChip.shortLabel}`}
-                    fill={singleActiveChip.color}
-                    fillOpacity={0.25}
-                    stroke={singleActiveChip.color}
-                    strokeOpacity={0.48}
-                    strokeWidth={1}
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={22}
-                    isAnimationActive={true}
-                    animationDuration={1200}
-                  />
-                )}
+                        {latest && (
+                          <span className="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 shadow-sm dark:border-slate-700 dark:bg-brand-stadium dark:text-white">
+                            {latest.value} {comparisonUnitSuffix}
+                          </span>
+                        )}
+                      </div>
 
-                {TEAM_METRIC_CHIPS.filter((chip) =>
-                  activeMetricKeys.includes(chip.key)
-                ).map((chip) => {
-                  const axisId: AxisSide =
-                    metricAxisConfig.axisByKey[chip.key] || "left";
-                  const maxVisibleGW = teamMetricsXDomain[1] as number;
-                  const seriesDurationMs = getSeriesAnimDurationMs(
-                    visibleTeamMetricsChartData,
-                    chip.key,
-                    maxVisibleGW
-                  );
-
-                  return (
-                    <React.Fragment key={chip.key}>
-                      {showCurrentProgress && (
-                        <Line
-                          yAxisId={axisId}
-                          type="monotone"
-                          dataKey={chip.key}
-                          name={`${chip.label} (Current)`}
-                          stroke={chip.color}
-                          strokeWidth={2.5}
-                          strokeDasharray="0"
-                          isAnimationActive={true}
-                          animationDuration={seriesDurationMs}
-                          animationEasing="linear"
-                          dot={(dotProps: any) =>
-                            renderFootballNode(
-                              dotProps,
-                              `metric-${chip.key}`,
-                              chip.color,
-                              maxVisibleGW,
-                              visibleTeamMetricsChartData,
-                              chip.key,
-                              seriesDurationMs
-                            )
-                          }
-                          activeDot={(dotProps: any) => {
-                            if (
-                              typeof dotProps.cx !== "number" ||
-                              typeof dotProps.cy !== "number"
-                            ) {
-                              return <g />;
-                            }
-                            return (
-                              <g transform={`translate(${dotProps.cx}, ${dotProps.cy})`}>
-                                <ClassicFootballGraphic
-                                  r={7.5}
-                                  seriesColor={chip.color}
-                                  isActive={true}
-                                />
-                              </g>
-                            );
-                          }}
-                          connectNulls={false}
-                        />
-                      )}
-                      {showLastYearPace && !primaryTeam?.isPromoted && (
-                        <Line
-                          yAxisId={axisId}
-                          type="monotone"
-                          dataKey={`${chip.key}_baseline`}
-                          name={`${chip.label} (Last Year)`}
-                          stroke={chip.color}
-                          strokeWidth={1.5}
-                          strokeDasharray="5 5"
-                          strokeOpacity={0.75}
-                          dot={{ r: 2, fill: chip.color }}
-                          connectNulls={false}
-                        />
-                      )}
-                      {showSameOpponents && !primaryTeam?.isPromoted && (
-                        <Line
-                          yAxisId={axisId}
-                          type="monotone"
-                          dataKey={`${chip.key}_same_opp`}
-                          name={`${chip.label} (Opponents Eq.)`}
-                          stroke={chip.color}
-                          strokeWidth={1.5}
-                          strokeDasharray="2 2"
-                          strokeOpacity={0.65}
-                          dot={{ r: 2, fill: chip.color }}
-                          connectNulls={false}
-                        />
-                      )}
-                    </React.Fragment>
+                      {renderComparisonChart([team], `sbs-${team.id}`, "h-[330px] sm:h-[370px]")}
+                    </div>
                   );
                 })}
-              </ComposedChart>
-            )}
-          </ResponsiveContainer>
-        )}
-      </div>
+              </div>
+            ) : (
+              <div className="min-w-0 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-brand-black/60">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {activeTeams.map((team, idx) => {
+                      const clubColor =
+                        comparisonColorByTeamId.get(team.id) ??
+                        getAccessibleTeamColor(team.id, idx, isDark);
+                      const latest = latestValueByTeamId.get(team.id);
+                      return (
+                        <div
+                          key={team.id}
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-sm dark:border-slate-700 dark:bg-brand-stadium"
+                        >
+                          <GenericTeamCrest team={team} size={22} />
+                          <span
+                            aria-hidden="true"
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: clubColor }}
+                          />
+                          <span className="text-xs font-bold text-slate-900 dark:text-white">
+                            {team.shortName || team.name}
+                          </span>
+                          {latest && (
+                            <span className="font-mono text-xs font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                              {latest.value} {comparisonUnitSuffix}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {renderComparisonChart(activeTeams, "combined", "h-[370px] sm:h-[440px]")}
+              </div>
+            )
+          ) : (
+            <div className="relative h-[400px] w-full min-w-0 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3 sm:h-[480px] sm:p-4 dark:border-slate-800 dark:bg-brand-black/60">
+              {metricsLoading ? (
+                <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-white/80 text-sm text-slate-600 dark:bg-brand-black/80 dark:text-slate-300">
+                  <div className="flex items-center gap-2.5">
+                    <span className="h-2.5 w-2.5 animate-ping rounded-full bg-brand-green-day dark:bg-brand-green" />
+                    <span>Loading club match stats...</span>
+                  </div>
+                </div>
+              ) : null}
+
+              {activeMetricKeys.length === 0 ||
+              (!showCurrentProgress &&
+                (!showLastYearPace || primaryTeam?.isPromoted) &&
+                (!showSameOpponents || primaryTeam?.isPromoted)) ? (
+                <div className="flex h-full flex-col items-center justify-center p-8 text-center">
+                  <p className="mb-1 text-base font-bold text-slate-700 dark:text-slate-200">
+                    {activeMetricKeys.length === 0
+                      ? "No stats selected"
+                      : "No lines selected"}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    {activeMetricKeys.length === 0
+                      ? "Pick one or more stat chips above to draw the chart."
+                      : "Tick at least one line option above (for example, This Season) to display curves."}
+                  </p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    key={`metrics-chart-${bounceAnimKey}`}
+                    data={visibleTeamMetricsChartData}
+                    margin={{
+                      top: 18,
+                      right:
+                        singleActiveChip || metricAxisConfig.hasMultiMetricRightAxis ? 52 : 24,
+                      left: 10,
+                      bottom: 24,
+                    }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} opacity={0.85} />
+                    <XAxis
+                      dataKey="gamesPlayed"
+                      type="number"
+                      domain={teamMetricsXDomain}
+                      ticks={teamMetricsXTicks}
+                      padding={{ left: 12, right: 16 }}
+                      allowDecimals={false}
+                      allowDataOverflow={true}
+                      stroke={axisStroke}
+                      tick={{ fill: axisTickColor, fontSize: 11, fontWeight: 600 }}
+                      tickCount={
+                        zoomMode === "rolling_8"
+                          ? teamMetricsXTicks?.length ?? 8
+                          : zoomMode === "season_to_date"
+                          ? Math.min(12, teamMetricsXDomain[1])
+                          : 10
+                      }
+                      label={{
+                        value: "Matches Played",
+                        position: "insideBottom",
+                        offset: -14,
+                        fill: axisTickColor,
+                        style: { fontSize: 11, fontWeight: 600 },
+                      }}
+                    />
+
+                    <YAxis
+                      yAxisId="left"
+                      type="number"
+                      domain={metricAxisConfig.leftDomain}
+                      allowDataOverflow={true}
+                      stroke={metricAxisConfig.leftColor}
+                      tick={{
+                        fill: metricAxisConfig.leftColor,
+                        fontSize: 11,
+                        fontWeight: 600,
+                      }}
+                      tickCount={zoomMode === "full_season" ? 8 : 6}
+                      label={{
+                        value: metricAxisConfig.leftLabel,
+                        angle: -90,
+                        position: "insideLeft",
+                        fill: metricAxisConfig.leftColor,
+                        style: { fontSize: 11, fontWeight: 700, textAnchor: "middle" },
+                      }}
+                    />
+
+                    {singleActiveChip && (
+                      <YAxis
+                        yAxisId="right"
+                        orientation="right"
+                        type="number"
+                        domain={singleMatchRightYDomain}
+                        allowDataOverflow={true}
+                        stroke={getAccessibleChipColor(
+                          singleActiveChip.key,
+                          singleActiveChip.color,
+                          isDark
+                        )}
+                        tick={{
+                          fill: getAccessibleChipColor(
+                            singleActiveChip.key,
+                            singleActiveChip.color,
+                            isDark
+                          ),
+                          fontSize: 11,
+                          fontWeight: 600,
+                        }}
+                        tickCount={5}
+                        label={{
+                          value: `Per Match (${singleActiveChip.shortLabel})`,
+                          angle: 90,
+                          position: "insideRight",
+                          fill: getAccessibleChipColor(
+                            singleActiveChip.key,
+                            singleActiveChip.color,
+                            isDark
+                          ),
+                          style: { fontSize: 11, fontWeight: 700, textAnchor: "middle" },
+                        }}
+                      />
+                    )}
+
+                    {!singleActiveChip && metricAxisConfig.hasMultiMetricRightAxis && (
+                      <YAxis
+                        yAxisId="right"
+                        orientation="right"
+                        type="number"
+                        domain={metricAxisConfig.rightDomain}
+                        allowDataOverflow={true}
+                        stroke={metricAxisConfig.rightColor}
+                        tick={{
+                          fill: metricAxisConfig.rightColor,
+                          fontSize: 11,
+                          fontWeight: 600,
+                        }}
+                        tickCount={zoomMode === "full_season" ? 8 : 6}
+                        label={{
+                          value: metricAxisConfig.rightLabel,
+                          angle: 90,
+                          position: "insideRight",
+                          fill: metricAxisConfig.rightColor,
+                          style: { fontSize: 11, fontWeight: 700, textAnchor: "middle" },
+                        }}
+                      />
+                    )}
+
+                    <Tooltip
+                      cursor={{ stroke: cursorStroke, strokeWidth: 1, strokeDasharray: "4 4" }}
+                      content={({ active, payload, label }) => {
+                        if (active && payload && payload.length) {
+                          const pointData = payload[0]?.payload as TeamMetricPoint | undefined;
+                          return (
+                            <div className="z-50 min-w-[240px] rounded-xl border border-slate-300/90 bg-white/95 p-3 text-slate-900 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-brand-stadium/95 dark:text-slate-100 dark:shadow-2xl">
+                              <div className="mb-2 flex flex-col gap-0.5 border-b border-slate-200 pb-2 dark:border-slate-700">
+                                <p className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                  Matchday {label}
+                                </p>
+                                {pointData?.score_display && (
+                                  <p className="text-xs font-semibold text-brand-green-day dark:text-brand-green">
+                                    This Season: {pointData.score_display}
+                                  </p>
+                                )}
+                                {showLastYearPace && pointData?.baseline_score_display && (
+                                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                                    Last Season GW {label}: {pointData.baseline_score_display}
+                                  </p>
+                                )}
+                                {showSameOpponents && pointData?.same_opp_score_display && (
+                                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                                    Same Opponent: {pointData.same_opp_score_display}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex flex-col gap-1.5">
+                                {payload
+                                  .filter(
+                                    (entry) => entry.value !== null && entry.value !== undefined
+                                  )
+                                  .map((entry, index) => {
+                                    const rawKey = String(entry.dataKey || "");
+                                    const baseKey = rawKey.replace(
+                                      /(_baseline|_same_opp)$/,
+                                      ""
+                                    ) as TeamMetricKey;
+                                    const chip =
+                                      TEAM_METRIC_CHIPS.find((c) => c.key === baseKey) ||
+                                      TEAM_METRIC_CHIPS.find((c) => c.matchKey === rawKey);
+                                    const formattedVal = chip?.isFloat
+                                      ? Number(entry.value).toFixed(2)
+                                      : entry.value;
+                                    const unit = chip?.unit ? ` ${chip.unit}` : "";
+                                    const axisSide =
+                                      metricAxisConfig.hasMultiMetricRightAxis && chip
+                                        ? metricAxisConfig.axisByKey[chip.key] === "right"
+                                          ? " (R)"
+                                          : " (L)"
+                                        : "";
+                                    const dotColor = chip
+                                      ? getAccessibleChipColor(chip.key, chip.color, isDark)
+                                      : String(entry.color || "");
+
+                                    return (
+                                      <div
+                                        key={`metric-${index}`}
+                                        className="flex items-center justify-between gap-4 text-xs"
+                                      >
+                                        <div className="flex items-center gap-2">
+                                          <span
+                                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                            style={{ backgroundColor: dotColor }}
+                                          />
+                                          <span className="font-medium text-slate-700 dark:text-slate-300">
+                                            {entry.name}
+                                            {axisSide}:
+                                          </span>
+                                        </div>
+                                        <span className="font-mono font-bold text-slate-950 dark:text-white">
+                                          {formattedVal}
+                                          {unit}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                              </div>
+                            </div>
+                          );
+                        }
+                        return null;
+                      }}
+                    />
+
+                    {singleActiveChip && (
+                      <Bar
+                        yAxisId="right"
+                        dataKey={singleActiveChip.matchKey}
+                        name={`Matchday ${singleActiveChip.shortLabel}`}
+                        fill={getAccessibleChipColor(
+                          singleActiveChip.key,
+                          singleActiveChip.color,
+                          isDark
+                        )}
+                        fillOpacity={isDark ? 0.25 : 0.2}
+                        stroke={getAccessibleChipColor(
+                          singleActiveChip.key,
+                          singleActiveChip.color,
+                          isDark
+                        )}
+                        strokeOpacity={0.5}
+                        strokeWidth={1}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={22}
+                        isAnimationActive={true}
+                        animationDuration={1200}
+                      />
+                    )}
+
+                    {TEAM_METRIC_CHIPS.filter((chip) => activeMetricKeys.includes(chip.key)).map(
+                      (chip) => {
+                        const axisId: AxisSide = metricAxisConfig.axisByKey[chip.key] || "left";
+                        const chipColor = getAccessibleChipColor(chip.key, chip.color, isDark);
+                        const maxVisibleGW =
+                          zoomMode === "rolling_8"
+                            ? teamMetricsRollingEndGW
+                            : teamMetricsXDomain[1];
+                        const seriesDurationMs = getSeriesAnimDurationMs(
+                          visibleTeamMetricsChartData,
+                          chip.key,
+                          maxVisibleGW
+                        );
+
+                        return (
+                          <React.Fragment key={chip.key}>
+                            {showCurrentProgress && (
+                              <Line
+                                yAxisId={axisId}
+                                type="monotone"
+                                dataKey={chip.key}
+                                name={`${chip.label} (This Season)`}
+                                stroke={chipColor}
+                                strokeWidth={2.5}
+                                strokeDasharray="0"
+                                isAnimationActive={true}
+                                animationDuration={seriesDurationMs}
+                                animationEasing="linear"
+                                dot={(dotProps) =>
+                                  renderFootballNode(
+                                    dotProps,
+                                    `metric-${chip.key}`,
+                                    chipColor,
+                                    maxVisibleGW,
+                                    visibleTeamMetricsChartData,
+                                    chip.key,
+                                    seriesDurationMs
+                                  )
+                                }
+                                activeDot={(dotProps: { cx?: number; cy?: number }) => {
+                                  if (
+                                    typeof dotProps.cx !== "number" ||
+                                    typeof dotProps.cy !== "number"
+                                  ) {
+                                    return <g />;
+                                  }
+                                  return (
+                                    <g transform={`translate(${dotProps.cx}, ${dotProps.cy})`}>
+                                      <ClassicFootballGraphic
+                                        r={7.2}
+                                        seriesColor={chipColor}
+                                        isDark={isDark}
+                                        isActive={true}
+                                      />
+                                    </g>
+                                  );
+                                }}
+                                connectNulls={false}
+                              />
+                            )}
+                            {showLastYearPace && !primaryTeam?.isPromoted && (
+                              <Line
+                                yAxisId={axisId}
+                                type="monotone"
+                                dataKey={`${chip.key}_baseline`}
+                                name={`${chip.label} (Last Season)`}
+                                stroke={chipColor}
+                                strokeWidth={1.6}
+                                strokeDasharray="5 5"
+                                strokeOpacity={0.78}
+                                dot={{ r: 2, fill: chipColor }}
+                                connectNulls={false}
+                              />
+                            )}
+                            {showSameOpponents && !primaryTeam?.isPromoted && (
+                              <Line
+                                yAxisId={axisId}
+                                type="monotone"
+                                dataKey={`${chip.key}_same_opp`}
+                                name={`${chip.label} (Same Opponents)`}
+                                stroke={chipColor}
+                                strokeWidth={1.6}
+                                strokeDasharray="2 3"
+                                strokeOpacity={0.68}
+                                dot={{ r: 2, fill: chipColor }}
+                                connectNulls={false}
+                              />
+                            )}
+                          </React.Fragment>
+                        );
+                      }
+                    )}
+                  </ComposedChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          )}
         </>
       )}
-    </div>
+    </section>
   );
 };
 
