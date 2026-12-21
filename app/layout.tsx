@@ -8,7 +8,7 @@ import { SiteHeader } from '@/components/layout/SiteHeader';
 export const metadata: Metadata = {
   title: 'SplitPitch — Every matchday, measured against history',
   description:
-    'SplitPitch delivers Premier League trajectory visualisations, matchday predictions, and player stats — every matchday, measured against history.',
+    'SplitPitch delivers Premier League trajectory visualisations, match predictions, post-match insights, and FPL tools — every matchday, measured against history.',
 };
 
 const THEME_INIT_SCRIPT = `

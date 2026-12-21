@@ -47,6 +47,7 @@ from compute_fpl_recommendations import (  # noqa: E402
     compute_player_metrics,
 )
 from free_data_common import (  # noqa: E402
+    delete_supabase_rows,
     fetch_supabase_table,
     fetch_supabase_teams,
     fetch_with_retry,
@@ -55,7 +56,7 @@ from free_data_common import (  # noqa: E402
     utc_now_iso,
 )
 
-MODEL_VERSION = "splitpitch-xi-v1.0-2627"
+MODEL_VERSION = "splitpitch-xi-v1.1-2627"
 FPL_BOOTSTRAP_URL = "https://fantasy.premierleague.com/api/bootstrap-static/"
 
 LAUNCH_BUDGET_TENTHS = 1000  # £100.0m
@@ -67,8 +68,10 @@ MAX_STARTERS: Dict[str, int] = {"GK": 1, "DEF": 5, "MID": 5, "FWD": 3}
 
 MAX_BANKED_FT = 5
 FT_GAIN_THRESHOLD = 4.0
+FT_DECLINE_GAIN_THRESHOLD = 1.5
 FT_UNAVAILABLE_GAIN_THRESHOLD = 1.5
 HIT_HEALTHY_GAIN_THRESHOLD = 8.0
+HIT_DECLINE_GAIN_THRESHOLD = 6.5
 HIT_FORCED_GAIN_THRESHOLD = 4.0
 HIT_PENALTY = 4
 
@@ -246,8 +249,10 @@ def build_player_pool(
     *,
     as_of_gw: int,
     target_gw: int,
+    decline_ids: Optional[set[int]] = None,
 ) -> Dict[int, Dict[str, Any]]:
     """Build projection dictionary keyed by fpl_player_id for all active PL players."""
+    decline_set = decline_ids or set()
     team_meta = {_safe_int(t.get("id")): t for t in teams}
     logs_by_player: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
     for log in gw_logs:
@@ -312,6 +317,7 @@ def build_player_pool(
             "cop": cop_val,
             "is_available": is_available,
             "is_unavailable": is_unavailable,
+            "is_in_decline": pid in decline_set,
             "season_minutes": _safe_int(metrics["season_minutes"]),
             "rolling_minutes_avg": _safe_float(metrics["rolling_minutes_avg"]),
             "rolling_starts_5": _safe_int(metrics["rolling_starts_5"]),
@@ -431,11 +437,14 @@ def build_inaugural_squad(
     budget_tenths: int = LAUNCH_BUDGET_TENTHS,
 ) -> List[Dict[str, Any]]:
     """Deterministic £100.0m squad solver (seed -> greedy upgrade -> 1-opt -> 2-opt)."""
-    # Eligible candidates: healthy and playing regular minutes
+    # Eligible candidates: healthy, playing regular minutes, and NOT flagged In Decline
     primary = [
         p
         for p in pool.values()
-        if p["is_available"] and p["rolling_minutes_avg"] >= 45.0 and p["projected_next5_pts"] > 0
+        if p["is_available"]
+        and not p.get("is_in_decline", False)
+        and p["rolling_minutes_avg"] >= 45.0
+        and p["projected_next5_pts"] > 0
     ]
     # Secondary pool allows lower-minute cheap bench fodder only if needed for seeding
     eligible_by_pos: Dict[str, List[Dict[str, Any]]] = {}
@@ -447,6 +456,7 @@ def build_inaugural_squad(
                 for p in pool.values()
                 if p["position"] == pos
                 and p["is_available"]
+                and not p.get("is_in_decline", False)
                 and p["season_minutes"] >= 180
                 and p["fpl_player_id"] not in {c["fpl_player_id"] for c in cands}
             ]
@@ -635,6 +645,7 @@ def validate_squad_legality(
     picks: Sequence[Dict[str, Any]],
     *,
     is_launch: bool = False,
+    decline_ids: Optional[set[int]] = None,
 ) -> None:
     """Hard assertions guaranteeing 100% real FPL rule compliance."""
     if len(picks) != 15:
@@ -725,6 +736,11 @@ def validate_squad_legality(
 
     if float(week["bank_m"]) < 0.0:
         raise ValueError(f"Negative bank_m={week['bank_m']}")
+
+    if is_launch and decline_ids:
+        flagged = [f"{p['web_name']} ({p['fpl_player_id']})" for p in picks if int(p["fpl_player_id"]) in decline_ids]
+        if flagged:
+            raise ValueError(f"Launch squad contains In Decline player(s): {', '.join(flagged)}")
 
     validate_no_jargon(str(week["rationale"]), label=f"GW{week['gw']} rationale")
 
@@ -917,8 +933,10 @@ def plan_next_gw_from_previous(
     season: str,
     target_gw: int,
     now_iso: str,
+    decline_ids: Optional[set[int]] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Advance previous locked/scored squad by 1 GW using real FPL transfer rules."""
+    decline_set = decline_ids or set()
     ft_before = min(MAX_BANKED_FT, _safe_int(prev_week.get("free_transfers_after"), 1) + 1)
     bank_t = price_to_tenths(_safe_float(prev_week.get("bank_m"), 0.0))
 
@@ -949,6 +967,7 @@ def plan_next_gw_from_previous(
                     "cop": 0,
                     "is_available": False,
                     "is_unavailable": True,
+                    "is_in_decline": pid in decline_set,
                     "season_minutes": 0,
                     "rolling_minutes_avg": 0.0,
                     "rolling_starts_5": 0,
@@ -969,19 +988,25 @@ def plan_next_gw_from_previous(
     hit_count = 0
 
     for _ in range(3):  # cap at 3 autonomous transfers per GW
-        best_tx: Optional[Tuple[float, int, Dict[str, Any], int, bool]] = None
+        best_tx: Optional[Tuple[int, float, int, Dict[str, Any], int, bool]] = None
         for idx, out_p in enumerate(squad):
             buy_t = purchase_map[out_p["fpl_player_id"]]
             sell_t = fpl_selling_price_tenths(buy_t, out_p["price_tenths"])
             max_in_t = bank_t + sell_t
             is_hit = ft_remaining <= 0
+            out_declining = bool(out_p.get("is_in_decline", False))
             if out_p["is_unavailable"]:
                 threshold = HIT_FORCED_GAIN_THRESHOLD if is_hit else FT_UNAVAILABLE_GAIN_THRESHOLD
+                priority_rank = 2
+            elif out_declining:
+                threshold = HIT_DECLINE_GAIN_THRESHOLD if is_hit else FT_DECLINE_GAIN_THRESHOLD
+                priority_rank = 0 if is_hit else 1
             else:
                 threshold = HIT_HEALTHY_GAIN_THRESHOLD if is_hit else FT_GAIN_THRESHOLD
+                priority_rank = 0
 
             for cand in pool.values():
-                if not cand["is_available"] or cand["rolling_minutes_avg"] < 50.0:
+                if not cand["is_available"] or cand.get("is_in_decline", False) or cand["rolling_minutes_avg"] < 50.0:
                     continue
                 if cand["fpl_player_id"] in squad_ids or cand["position"] != out_p["position"]:
                     continue
@@ -993,13 +1018,14 @@ def plan_next_gw_from_previous(
                 if gain < threshold:
                     continue
                 margin = gain - threshold
-                if best_tx is None or margin > best_tx[0]:
-                    best_tx = (margin, idx, cand, sell_t, is_hit)
+                score_key = (priority_rank, margin)
+                if best_tx is None or score_key > (best_tx[0], best_tx[1]):
+                    best_tx = (priority_rank, margin, idx, cand, sell_t, is_hit)
 
         if best_tx is None:
             break
 
-        _, idx, cand, sell_t, is_hit = best_tx
+        _, _, idx, cand, sell_t, is_hit = best_tx
         out_p = squad[idx]
         gain = round(cand["projected_next5_pts"] - out_p["projected_next5_pts"], 2)
         bank_t = bank_t + sell_t - cand["price_tenths"]
@@ -1015,11 +1041,12 @@ def plan_next_gw_from_previous(
         else:
             ft_remaining -= 1
 
-        reason = (
-            f"{out_p['web_name']} unavailable; upgrading to {cand['web_name']}."
-            if out_p["is_unavailable"]
-            else f"{cand['web_name']} offers stronger 5-game projected output than {out_p['web_name']}."
-        )
+        if out_p["is_unavailable"]:
+            reason = f"{out_p['web_name']} unavailable; upgrading to {cand['web_name']}."
+        elif out_p.get("is_in_decline", False):
+            reason = f"{out_p['web_name']} has dipped in recent form; moving to {cand['web_name']} for stronger upcoming fixtures."
+        else:
+            reason = f"{cand['web_name']} offers stronger 5-game projected output than {out_p['web_name']}."
         validate_no_jargon(reason, label=f"GW{target_gw} transfer reason")
         transfers_out.append(
             {
@@ -1233,10 +1260,72 @@ def print_summary(
     print(f"  RATIONALE: {week['rationale']}")
 
 
+def _build_launch_week_rows(
+    pool: Dict[int, Dict[str, Any]],
+    *,
+    season: str,
+    target_gw: int,
+    now_iso: str,
+    decline_ids: set[int],
+) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """Build and validate a clean inaugural launch squad for target_gw."""
+    squad = build_inaugural_squad(pool, budget_tenths=LAUNCH_BUDGET_TENTHS)
+    starters, bench, formation, cap_id, vc_id = select_best_xi_and_bench(squad)
+    captain = next(p for p in starters if p["fpl_player_id"] == cap_id)
+    vice_captain = next(p for p in starters if p["fpl_player_id"] == vc_id)
+
+    purchase_map = {p["fpl_player_id"]: p["price_tenths"] for p in squad}
+    cost_t = sum(p["price_tenths"] for p in squad)
+    bank_t = LAUNCH_BUDGET_TENTHS - cost_t
+    squad_cost_m = tenths_to_price(cost_t)
+    bank_m = tenths_to_price(bank_t)
+    proj_xi_pts = round(
+        sum(p["projected_next_gw_pts"] for p in starters) + captain["projected_next_gw_pts"],
+        2,
+    )
+    rationale = build_launch_rationale(target_gw, formation, squad_cost_m, bank_m, captain, vice_captain, starters)
+
+    week_row = {
+        "id": f"{season}_gw{target_gw}",
+        "season": season,
+        "gw": target_gw,
+        "launch_gw": target_gw,
+        "status": "upcoming",
+        "formation": formation,
+        "squad_cost_m": squad_cost_m,
+        "bank_m": bank_m,
+        "free_transfers_before": 0,
+        "transfers_made": 0,
+        "transfer_hit_pts": 0,
+        "free_transfers_after": 0,
+        "projected_xi_pts": proj_xi_pts,
+        "gw_points": None,
+        "gw_gross_points": None,
+        "cumulative_points": 0,
+        "fpl_average_points": None,
+        "cumulative_fpl_average": 0,
+        "captain_player_id": cap_id,
+        "vice_captain_player_id": vc_id,
+        "rationale": rationale,
+        "model_version": MODEL_VERSION,
+        "locked_at": None,
+        "scored_at": None,
+        "updated_at": now_iso,
+    }
+    pick_rows = _format_pick_rows(season, target_gw, starters, bench, cap_id, vc_id, purchase_map, now_iso)
+    validate_squad_legality(week_row, pick_rows, is_launch=True, decline_ids=decline_ids)
+    return week_row, pick_rows
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Sync autonomous SplitPitch XI FPL model team (Spec 018).")
+    parser = argparse.ArgumentParser(description="Sync autonomous SplitPitch XI FPL model team (Spec 018/020).")
     parser.add_argument("--season", default="2026/2027", help="Season label (default: 2026/2027)")
     parser.add_argument("--dry-run", action="store_true", help="Compute and validate without writing to Supabase")
+    parser.add_argument(
+        "--rebuild-upcoming",
+        action="store_true",
+        help="Cleanly rebuild target_gw ONLY if status='upcoming' and pre-kickoff (never mutates locked/scored GWs)",
+    )
     parser.add_argument("--output-json", default="", help="Optional path to write JSON output for inspection")
     args = parser.parse_args(argv)
 
@@ -1265,6 +1354,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         ),
         schema="public",
     )
+    recommendations = fetch_supabase_table(
+        "fpl_recommendations",
+        f"select=fpl_player_id,category,as_of_gw&season=eq.{season_q}&limit=500",
+        schema="public",
+    )
+    decline_ids: set[int] = {
+        _safe_int(r.get("fpl_player_id"), 0)
+        for r in recommendations
+        if str(r.get("category") or "").strip().lower() == "decline" and _safe_int(r.get("fpl_player_id"), 0) > 0
+    }
+    print(f"[SplitPitch XI] Active In Decline exclusions loaded: {len(decline_ids)} player(s).")
+
     teams = fetch_supabase_teams()
     snapshot_as_of_gw = max((_safe_int(s.get("as_of_gw"), 1) for s in snapshots), default=1)
 
@@ -1287,6 +1388,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         teams,
         as_of_gw=snapshot_as_of_gw,
         target_gw=target_gw,
+        decline_ids=decline_ids,
     )
     print(f"[SplitPitch XI] Built player pool: {len(pool)} players with GW{target_gw} projections.")
 
@@ -1311,54 +1413,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     weeks_to_upsert: List[Dict[str, Any]] = []
     picks_to_upsert: List[Dict[str, Any]] = []
     transfers_to_upsert: List[Dict[str, Any]] = []
+    gws_to_clean_before_upsert: set[int] = set()
 
     if not existing_weeks:
         # Clean inaugural launch at target_gw (next upcoming GW, e.g. GW 17)
-        squad = build_inaugural_squad(pool, budget_tenths=LAUNCH_BUDGET_TENTHS)
-        starters, bench, formation, cap_id, vc_id = select_best_xi_and_bench(squad)
-        captain = next(p for p in starters if p["fpl_player_id"] == cap_id)
-        vice_captain = next(p for p in starters if p["fpl_player_id"] == vc_id)
-
-        purchase_map = {p["fpl_player_id"]: p["price_tenths"] for p in squad}
-        cost_t = sum(p["price_tenths"] for p in squad)
-        bank_t = LAUNCH_BUDGET_TENTHS - cost_t
-        squad_cost_m = tenths_to_price(cost_t)
-        bank_m = tenths_to_price(bank_t)
-        proj_xi_pts = round(
-            sum(p["projected_next_gw_pts"] for p in starters) + captain["projected_next_gw_pts"],
-            2,
+        week_row, pick_rows = _build_launch_week_rows(
+            pool,
+            season=args.season,
+            target_gw=target_gw,
+            now_iso=now_iso,
+            decline_ids=decline_ids,
         )
-        rationale = build_launch_rationale(target_gw, formation, squad_cost_m, bank_m, captain, vice_captain, starters)
-
-        week_row = {
-            "id": f"{args.season}_gw{target_gw}",
-            "season": args.season,
-            "gw": target_gw,
-            "launch_gw": target_gw,
-            "status": "upcoming",
-            "formation": formation,
-            "squad_cost_m": squad_cost_m,
-            "bank_m": bank_m,
-            "free_transfers_before": 0,
-            "transfers_made": 0,
-            "transfer_hit_pts": 0,
-            "free_transfers_after": 0,
-            "projected_xi_pts": proj_xi_pts,
-            "gw_points": None,
-            "gw_gross_points": None,
-            "cumulative_points": 0,
-            "fpl_average_points": None,
-            "cumulative_fpl_average": 0,
-            "captain_player_id": cap_id,
-            "vice_captain_player_id": vc_id,
-            "rationale": rationale,
-            "model_version": MODEL_VERSION,
-            "locked_at": None,
-            "scored_at": None,
-            "updated_at": now_iso,
-        }
-        pick_rows = _format_pick_rows(args.season, target_gw, starters, bench, cap_id, vc_id, purchase_map, now_iso)
-        validate_squad_legality(week_row, pick_rows, is_launch=True)
         weeks_to_upsert.append(week_row)
         picks_to_upsert.extend(pick_rows)
     else:
@@ -1414,14 +1479,58 @@ def main(argv: Optional[List[str]] = None) -> int:
                 season=args.season,
                 target_gw=target_gw,
                 now_iso=now_iso,
+                decline_ids=decline_ids,
             )
             weeks_to_upsert.append(next_w)
             picks_to_upsert.extend(next_p)
             transfers_to_upsert.extend(next_tx)
         elif target_gw in existing_gws:
-            # Refresh only if still upcoming (never mutate locked/scored weeks!)
+            # Refresh only if explicitly requested via --rebuild-upcoming AND strictly pre-deadline upcoming
             existing_target = next(w for w in existing_weeks if _safe_int(w["gw"]) == target_gw)
-            if existing_target["status"] == "upcoming":
+            is_pre_deadline_upcoming = (
+                existing_target["status"] == "upcoming"
+                and target_gw > last_finished_gw
+                and (current_gw is None or target_gw != current_gw)
+            )
+            if args.rebuild_upcoming and is_pre_deadline_upcoming:
+                launch_gw = _safe_int(existing_target.get("launch_gw"), target_gw)
+                if target_gw == launch_gw:
+                    print(f"[SplitPitch XI] --rebuild-upcoming: rebuilding inaugural upcoming GW {target_gw} launch squad...")
+                    rebuilt_w, rebuilt_p = _build_launch_week_rows(
+                        pool,
+                        season=args.season,
+                        target_gw=target_gw,
+                        now_iso=now_iso,
+                        decline_ids=decline_ids,
+                    )
+                    weeks_to_upsert.append(rebuilt_w)
+                    picks_to_upsert.extend(rebuilt_p)
+                    gws_to_clean_before_upsert.add(target_gw)
+                else:
+                    prior_weeks = [w for w in existing_weeks if _safe_int(w["gw"]) < target_gw]
+                    if not prior_weeks:
+                        raise RuntimeError(f"Cannot rebuild non-launch GW {target_gw}: no prior week found.")
+                    prior_w = max(prior_weeks, key=lambda w: _safe_int(w["gw"]))
+                    prior_picks = fetch_supabase_table(
+                        "fpl_model_team_picks",
+                        f"select=*&season=eq.{season_q}&gw=eq.{_safe_int(prior_w['gw'])}&order=squad_slot.asc",
+                        schema="public",
+                    )
+                    print(f"[SplitPitch XI] --rebuild-upcoming: rebuilding upcoming GW {target_gw} from GW {prior_w['gw']}...")
+                    rebuilt_w, rebuilt_p, rebuilt_tx = plan_next_gw_from_previous(
+                        prior_w,
+                        prior_picks,
+                        pool,
+                        season=args.season,
+                        target_gw=target_gw,
+                        now_iso=now_iso,
+                        decline_ids=decline_ids,
+                    )
+                    weeks_to_upsert.append(rebuilt_w)
+                    picks_to_upsert.extend(rebuilt_p)
+                    transfers_to_upsert.extend(rebuilt_tx)
+                    gws_to_clean_before_upsert.add(target_gw)
+            elif existing_target["status"] == "upcoming":
                 print(f"[SplitPitch XI] GW {target_gw} already exists with status=upcoming; preserving current squad.")
             else:
                 print(f"[SplitPitch XI] GW {target_gw} is {existing_target['status']} (immutable).")
@@ -1442,6 +1551,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "model_version": MODEL_VERSION,
                     "as_of_gw": snapshot_as_of_gw,
                     "target_gw": target_gw,
+                    "decline_exclusions_count": len(decline_ids),
                     "weeks": weeks_to_upsert,
                     "picks": picks_to_upsert,
                     "transfers": transfers_to_upsert,
@@ -1457,6 +1567,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     for schema in ("public", "dev"):
+        for rw_gw in sorted(gws_to_clean_before_upsert):
+            delete_supabase_rows("fpl_model_team_picks", {"season": args.season, "gw": rw_gw}, schema=schema)
+            delete_supabase_rows("fpl_model_team_transfers", {"season": args.season, "gw": rw_gw}, schema=schema)
+            print(f"[SplitPitch XI] Schema={schema}: cleared prior upcoming GW {rw_gw} picks & transfers before upsert.")
         w_cnt = upsert_supabase_rows("fpl_model_team_weeks", weeks_to_upsert, on_conflict="id", chunk_size=50, schema=schema)
         p_cnt = upsert_supabase_rows("fpl_model_team_picks", picks_to_upsert, on_conflict="id", chunk_size=100, schema=schema)
         t_cnt = upsert_supabase_rows("fpl_model_team_transfers", transfers_to_upsert, on_conflict="id", chunk_size=50, schema=schema)

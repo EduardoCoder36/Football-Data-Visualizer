@@ -31,7 +31,7 @@ export const TeamSelectorBar: React.FC<TeamSelectorBarProps> = ({
   return (
     <section
       aria-label="Club selector"
-      className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm shadow-sky-950/[0.04] backdrop-blur-md sm:p-5 dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none"
+      className="min-w-0 max-w-full rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm shadow-sky-950/[0.04] backdrop-blur-md sm:p-5 dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none"
     >
       {/* Status & Inline Validation Bar (Fixed min height to prevent CLS) */}
       <div className="mb-3 flex min-h-[26px] flex-wrap items-center justify-between gap-2 text-xs">
@@ -63,17 +63,27 @@ export const TeamSelectorBar: React.FC<TeamSelectorBarProps> = ({
             )}
           </div>
         ) : (
-          <span className="hidden text-[11px] text-slate-600 sm:inline dark:text-slate-400">
-            {isComparison
-              ? "Pick up to 2 clubs to compare side-by-side or combined"
-              : "Click any badge to switch the active club"}
-          </span>
+          <>
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 lg:hidden dark:text-slate-400">
+              <span>Swipe for all 20 clubs</span>
+              <span aria-hidden="true">→</span>
+            </span>
+            <span className="hidden text-[11px] text-slate-600 lg:inline dark:text-slate-400">
+              {isComparison
+                ? "Pick up to 2 clubs to compare side-by-side or combined"
+                : "Click any badge to switch the active club"}
+            </span>
+          </>
         )}
       </div>
 
-      {/* Responsive Badge Grid — Zero Scrollbars on Mobile and Desktop */}
-      <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-5 sm:gap-2 md:grid-cols-10">
-        {teams.map((team) => {
+      {/* Mobile: compact 2-row horizontal scroll strip | Desktop (lg+): non-scrolling 2x10 grid */}
+      <div
+        data-testid="club-selector-scroll"
+        className="sp-thin-scrollbar sp-scroll-fade-x overflow-x-auto pb-2 lg:overflow-visible lg:pb-0"
+      >
+        <div className="grid w-max grid-flow-col grid-rows-2 auto-cols-[66px] gap-1.5 sm:auto-cols-[74px] sm:gap-2 lg:w-full lg:grid-flow-row lg:grid-rows-none lg:grid-cols-10">
+          {teams.map((team) => {
           const isSelected = selectedTeamIds.includes(team.id);
           const isAtCap = isComparison && !isSelected && selectedTeamIds.length >= 2;
 
@@ -121,6 +131,7 @@ export const TeamSelectorBar: React.FC<TeamSelectorBarProps> = ({
             </button>
           );
         })}
+        </div>
       </div>
     </section>
   );

@@ -128,6 +128,50 @@
   }
 }
 
+/* Scroll-driven horizontal edge fades for mobile club strip (Modern Web Guidance) */
+@property --sp-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --sp-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@media (max-width: 1023px) {
+  @supports (animation-timeline: scroll()) {
+    .sp-scroll-fade-x {
+      --fade-size: 2rem;
+      --fade-dir: right;
+      --fade-start-pos: 0;
+      --fade-end-pos: 100%;
+      scroll-padding-inline: var(--fade-size);
+      mask:
+        linear-gradient(black, black) no-clip subtract,
+        linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--sp-fade-start) 100% no-repeat no-clip,
+        linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--sp-fade-end) 100% no-repeat no-clip;
+      animation: sp-reveal-fade-start linear both, sp-hide-fade-end linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+    }
+  }
+}
+
+@keyframes sp-reveal-fade-start {
+  to {
+    --sp-fade-start: var(--fade-size);
+  }
+}
+
+@keyframes sp-hide-fade-end {
+  from {
+    --sp-fade-end: var(--fade-size);
+  }
+}
+
 html {
   padding: 0;
   margin: 0;

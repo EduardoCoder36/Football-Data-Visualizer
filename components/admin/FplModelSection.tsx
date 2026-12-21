@@ -360,6 +360,18 @@ export function FplModelSection({ payload, modelTeam }: FplModelSectionProps) {
                 Launches cleanly at next upcoming GW. Once locked/scored, squad picks are immutable;
                 only actual GW points and auto-subs update.
               </li>
+              <li>
+                <span className="font-semibold text-rose-700 dark:text-rose-400">In Decline Exclusion:</span>{' '}
+                Players flagged <span className="font-mono">decline</span> in{' '}
+                <span className="font-mono">fpl_recommendations</span> are strictly forbidden from
+                inaugural drafting and weekly transfers IN.
+              </li>
+              <li>
+                <span className="font-semibold text-slate-900 dark:text-white">Pre-Deadline Rebuild:</span>{' '}
+                <span className="font-mono">--rebuild-upcoming</span> cleanly refreshes only{' '}
+                <span className="font-mono">status = &apos;upcoming&apos;</span> pre-kickoff weeks
+                (clearing old picks first) and never mutates locked/scored history.
+              </li>
             </ul>
           </div>
 
@@ -385,6 +397,14 @@ export function FplModelSection({ payload, modelTeam }: FplModelSectionProps) {
                 <span className="font-mono">-4 hit</span> only at{' '}
                 <span className="font-mono">+8.0 xPts</span> healthy or{' '}
                 <span className="font-mono">+4.0</span> forced (<span className="font-mono">avail = 0</span>).
+              </li>
+              <li>
+                <span className="font-semibold text-rose-700 dark:text-rose-400">In Decline Sell Priority (GW 18+):</span>{' '}
+                Owned <span className="font-mono">decline</span> players drop to{' '}
+                <span className="font-mono">+1.5 xPts</span> on a Free Transfer (prioritized behind
+                injuries and ahead of neutral <span className="font-mono">+4.0</span> holds) and{' '}
+                <span className="font-mono">+6.5 xPts</span> for a disciplined{' '}
+                <span className="font-mono">-4</span> hit.
               </li>
               <li>
                 <span className="font-semibold text-slate-900 dark:text-white">Official Scoring:</span>{' '}

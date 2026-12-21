@@ -476,7 +476,7 @@ export const MatchTelemetryCard: React.FC<MatchTelemetryCardProps> = ({
         {/* 3. Model Probs V2 (Orange) */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 border-t-2 border-t-orange-500 dark:border-slate-800 dark:bg-brand-stadium/60 dark:border-t-orange-400">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-            Dixon-Coles V2
+            Match Forecast
           </div>
           {match.predictionV2 ? (
             <>

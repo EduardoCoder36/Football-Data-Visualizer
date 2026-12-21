@@ -2,7 +2,11 @@ import React from 'react';
 import Link from 'next/link';
 import { SplitPitchLogo } from './SplitPitchLogo';
 
-export function SplitPitchHeroCard() {
+export interface SplitPitchHeroCardProps {
+  latestGw?: number;
+}
+
+export function SplitPitchHeroCard({ latestGw }: SplitPitchHeroCardProps) {
   return (
     <section
       aria-label="SplitPitch introduction"
@@ -43,9 +47,9 @@ export function SplitPitchHeroCard() {
           </div>
 
           <p className="mt-5 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
-            Track Premier League club trajectories against prior-season baselines, explore
-            matchday forecasts, and scout player ratings — built for clarity from kickoff to
-            full-time.
+            Track Premier League club trajectories against last season, preview match predictions,
+            review post-match insights, and plan your FPL moves — all built for clarity from
+            kickoff to full-time.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -57,24 +61,24 @@ export function SplitPitchHeroCard() {
               <span aria-hidden="true">→</span>
             </Link>
             <Link
-              href="/v2"
+              href="/fpl-recommendations"
               className="inline-flex items-center gap-2 rounded-xl border border-slate-300/90 bg-white/85 px-4 py-2.5 text-sm font-bold text-slate-800 transition-colors hover:border-brand-cyan-day/60 hover:bg-white hover:text-brand-cyan-day focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-day dark:border-slate-700 dark:bg-brand-black/60 dark:text-slate-100 dark:hover:border-brand-cyan/60 dark:hover:bg-brand-black/85 dark:hover:text-brand-cyan"
             >
-              <span>Explore Predictions</span>
+              <span>FPL Hub &amp; SplitPitch XI</span>
               <span aria-hidden="true">→</span>
             </Link>
           </div>
         </div>
 
-        {/* Right Column: Split-Pitch & Cumulative Points Delta Visual */}
+        {/* Right Column: Split-Pitch Brand Emblem */}
         <div className="lg:col-span-5">
           <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-md shadow-sky-950/[0.05] dark:border-slate-800 dark:bg-brand-black/85 dark:shadow-black/40">
             <div className="mb-3 flex items-center justify-between text-xs">
               <span className="font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Cumulative Points Delta
+                2026/2027 Season
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand-green-day/10 px-2 py-0.5 font-mono text-[11px] font-bold text-brand-green-day dark:bg-brand-green/15 dark:text-brand-green">
-                +6 pts vs baseline
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand-green-day/10 px-2.5 py-0.5 font-mono text-[11px] font-bold text-brand-green-day dark:bg-brand-green/15 dark:text-brand-green">
+                {latestGw && latestGw > 0 ? `Through MW ${latestGw}` : 'Live Season Tracker'}
               </span>
             </div>
 
