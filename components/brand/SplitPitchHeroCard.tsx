@@ -37,7 +37,7 @@ export function SplitPitchHeroCard({ shotQuality, latestGw }: SplitPitchHeroCard
             </span>
             <span>
               PREMIER LEAGUE • {shotQuality.currentSeason}
-              {displayGw > 0 ? ` · MW ${displayGw}` : ''}
+              {displayGw > 0 ? ` · GW ${displayGw}` : ''}
             </span>
           </div>
 

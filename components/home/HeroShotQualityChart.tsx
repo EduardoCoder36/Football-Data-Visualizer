@@ -66,7 +66,7 @@ function ShotQualityTooltip({
       }`}
     >
       <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-slate-200/80 pb-1.5 dark:border-slate-800">
-        <span className="whitespace-nowrap font-bold">Through Matchweek {pt.gw}</span>
+        <span className="whitespace-nowrap font-bold">Through GW {pt.gw}</span>
         <span className="whitespace-nowrap font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-400">
           {pt.cumMatches} matches
         </span>
@@ -166,7 +166,7 @@ export function HeroShotQualityChart({ data }: HeroShotQualityChartProps) {
     return (
       <div className="rounded-2xl border border-slate-300/80 bg-white/90 p-5 shadow-md shadow-sky-950/[0.05] dark:border-slate-800 dark:bg-brand-black/85 dark:shadow-black/40">
         <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-          Average Chance xG (xG per Shot)
+          Average Chance Quality
         </p>
         <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
           Live league shot quality data is temporarily unavailable. Please check back shortly.
@@ -181,7 +181,7 @@ export function HeroShotQualityChart({ data }: HeroShotQualityChartProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-            Average Chance xG (xG per Shot)
+            Average Chance Quality
           </h2>
           <p className="mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
             Premier League shot quality: {formatSeasonShort(data.currentSeason)} vs.{' '}
@@ -189,7 +189,7 @@ export function HeroShotQualityChart({ data }: HeroShotQualityChartProps) {
           </p>
         </div>
         <span className="inline-flex items-center rounded-full border border-brand-green-day/25 bg-brand-green-day/10 px-2.5 py-0.5 font-mono text-[11px] font-bold text-brand-green-day dark:border-brand-green/30 dark:bg-brand-green/15 dark:text-brand-green">
-          Through MW {data.latestGw}
+          Through GW {data.latestGw}
         </span>
       </div>
 
@@ -256,7 +256,7 @@ export function HeroShotQualityChart({ data }: HeroShotQualityChartProps) {
       <div
         className="mt-3 h-[175px] w-full sm:h-[195px]"
         role="img"
-        aria-label={`Line chart showing Premier League Average Chance xG per shot through Matchweek ${data.latestGw}: ${data.currentAvgChanceXg.toFixed(3)} this season versus ${data.previousAvgChanceXg !== null ? data.previousAvgChanceXg.toFixed(3) : 'unavailable'} last season`}
+        aria-label={`Line chart showing Premier League Average Chance Quality through GW ${data.latestGw}: ${data.currentAvgChanceXg.toFixed(3)} this season versus ${data.previousAvgChanceXg !== null ? data.previousAvgChanceXg.toFixed(3) : 'unavailable'} last season`}
       >
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data.points} margin={{ top: 10, right: 14, left: -2, bottom: 2 }}>
@@ -333,22 +333,17 @@ export function HeroShotQualityChart({ data }: HeroShotQualityChartProps) {
 
       {/* Inline Legend & Plain-English Takeaway */}
       <div className="mt-2 space-y-1.5 border-t border-slate-200/80 pt-2.5 dark:border-slate-800/80">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-          <div className="flex flex-wrap items-center gap-3.5">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 rounded-full bg-brand-green-day dark:bg-brand-green" />
-              <span>This Season ({formatSeasonShort(data.currentSeason)})</span>
-            </span>
-            {data.hasPreviousSeasonCoverage && (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 border-t-2 border-dashed border-brand-cyan-day dark:border-brand-cyan" />
-                <span>Last Season ({formatSeasonShort(data.previousSeason)})</span>
-              </span>
-            )}
-          </div>
-          <span className="text-[10.5px] font-medium text-slate-600 dark:text-slate-400">
-            Zoomed Y-axis
+        <div className="flex flex-wrap items-center gap-3.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-4 rounded-full bg-brand-green-day dark:bg-brand-green" />
+            <span>This Season ({formatSeasonShort(data.currentSeason)})</span>
           </span>
+          {data.hasPreviousSeasonCoverage && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-4 border-t-2 border-dashed border-brand-cyan-day dark:border-brand-cyan" />
+              <span>Last Season ({formatSeasonShort(data.previousSeason)})</span>
+            </span>
+          )}
         </div>
         <p className="text-[11px] leading-snug text-slate-600 dark:text-slate-400">{takeaway}</p>
       </div>

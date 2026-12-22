@@ -179,24 +179,13 @@ export const PreMatchForecastSnapshot: React.FC<PreMatchForecastSnapshotProps> =
         </div>
       </div>
 
-      {/* Rest & Availability Snapshot Chips */}
-      {(pred.home_rest_days !== null ||
-        pred.away_rest_days !== null ||
-        pred.home_avail_share !== null ||
-        pred.away_avail_share !== null) && (
+      {/* Squad Availability Snapshot Chip */}
+      {pred.home_avail_share !== null && pred.away_avail_share !== null && (
         <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3 text-[11px] text-slate-700 dark:border-slate-800/80 dark:text-slate-300">
-          {pred.home_rest_days !== null && pred.away_rest_days !== null && (
-            <span className="inline-flex items-center rounded-full border border-slate-300/80 bg-slate-100 px-2.5 py-0.5 font-mono font-semibold dark:border-slate-700 dark:bg-slate-800/80">
-              Rest: {match.home.team.tla} {pred.home_rest_days.toFixed(1)}d ·{' '}
-              {match.away.team.tla} {pred.away_rest_days.toFixed(1)}d
-            </span>
-          )}
-          {pred.home_avail_share !== null && pred.away_avail_share !== null && (
-            <span className="inline-flex items-center rounded-full border border-slate-300/80 bg-slate-100 px-2.5 py-0.5 font-mono font-semibold dark:border-slate-700 dark:bg-slate-800/80">
-              Squad Fit: {match.home.team.tla} {Math.round(pred.home_avail_share * 100)}% ·{' '}
-              {match.away.team.tla} {Math.round(pred.away_avail_share * 100)}%
-            </span>
-          )}
+          <span className="inline-flex items-center rounded-full border border-slate-300/80 bg-slate-100 px-2.5 py-0.5 font-mono font-semibold dark:border-slate-700 dark:bg-slate-800/80">
+            Squad Fit: {match.home.team.tla} {Math.round(pred.home_avail_share * 100)}% ·{' '}
+            {match.away.team.tla} {Math.round(pred.away_avail_share * 100)}%
+          </span>
         </div>
       )}
     </section>

@@ -36,6 +36,7 @@ export interface HomeBigGameTeam {
   last5GoalsAgainst: number;
   last5AvgXg: number | null;
   last5AvgXga: number | null;
+  formScore: number | null;
 }
 
 export interface HomeBigGameData {
@@ -125,6 +126,13 @@ interface RawPredV2Row {
   prob_away: number;
   lambda_home: number | null;
   lambda_away: number | null;
+  home_form: number | null;
+  away_form: number | null;
+}
+
+interface RawProfileFormRow {
+  team_id: number | null;
+  form_score: number | null;
 }
 
 function toFinite(val: unknown): number | null {
@@ -236,7 +244,7 @@ export async function getHomeOverviewData(): Promise<HomeOverviewPayload> {
 
   const { currentSeason } = await getSeasonPair(supabase);
 
-  const [fxRes, teamsRes, rawRes, predsRes, fplRecs, modelTeam] = await Promise.all([
+  const [fxRes, teamsRes, rawRes, predsRes, profilesRes, fplRecs, modelTeam] = await Promise.all([
     supabase
       .from('fixtures')
       .select('id, matchday, kickoff, status, home_team_id, away_team_id, home_score, away_score')
@@ -253,12 +261,17 @@ export async function getHomeOverviewData(): Promise<HomeOverviewPayload> {
     supabase
       .from('match_predictions_v2')
       .select(
-        'match_id, matchday, model_version, status, home_score, away_score, prob_home, prob_draw, prob_away, lambda_home, lambda_away'
+        'match_id, matchday, model_version, status, home_score, away_score, prob_home, prob_draw, prob_away, lambda_home, lambda_away, home_form, away_form'
       )
       .eq('model_version', MODEL_VERSION)
       .order('matchday', { ascending: true })
       .order('utc_date', { ascending: true })
       .limit(500),
+    supabase
+      .from('team_tactical_profiles_v2')
+      .select('team_id, form_score')
+      .eq('season', currentSeason)
+      .limit(100),
     getFplRecommendationsData(currentSeason),
     getFplModelTeamData(currentSeason),
   ]);
@@ -267,6 +280,16 @@ export async function getHomeOverviewData(): Promise<HomeOverviewPayload> {
   const teams = (teamsRes.data || []) as RawTeamRow[];
   const rawStats = (rawRes.data || []) as RawMatchStatsXgRow[];
   const preds = (predsRes.data || []) as RawPredV2Row[];
+  const profileForms = (profilesRes.data || []) as RawProfileFormRow[];
+
+  const profileFormByTeamId = new Map<number, number>();
+  profileForms.forEach((pf) => {
+    const tid = toFinite(pf.team_id);
+    const fs = toFinite(pf.form_score);
+    if (tid !== null && fs !== null) {
+      profileFormByTeamId.set(tid, fs);
+    }
+  });
 
   const teamInfoById = new Map<number, { id: number; name: string; shortName: string; tla: string }>();
   teams.forEach((t) => {
@@ -457,7 +480,11 @@ export async function getHomeOverviewData(): Promise<HomeOverviewPayload> {
     return Date.parse(a.kickoff) - Date.parse(b.kickoff);
   });
 
-  const buildBigGameTeam = (teamId: number, cutoffMs: number): HomeBigGameTeam => {
+  const buildBigGameTeam = (
+    teamId: number,
+    cutoffMs: number,
+    formScore: number | null
+  ): HomeBigGameTeam => {
     const info = teamInfoById.get(teamId) || {
       id: teamId,
       name: `Club ${teamId}`,
@@ -521,6 +548,7 @@ export async function getHomeOverviewData(): Promise<HomeOverviewPayload> {
       last5GoalsAgainst: last5Ga,
       last5AvgXg: xgCount > 0 ? roundTo(xgSum / xgCount, 2) : null,
       last5AvgXga: xgaCount > 0 ? roundTo(xgaSum / xgaCount, 2) : null,
+      formScore,
     };
   };
 
@@ -532,13 +560,17 @@ export async function getHomeOverviewData(): Promise<HomeOverviewPayload> {
     const pHome = pred ? Number(pred.prob_home) : null;
     const pDraw = pred ? Number(pred.prob_draw) : null;
     const pAway = pred ? Number(pred.prob_away) : null;
+    const homeTeamId = Number(headline.home_team_id);
+    const awayTeamId = Number(headline.away_team_id);
+    const homeFormScore = toFinite(pred?.home_form) ?? profileFormByTeamId.get(homeTeamId) ?? null;
+    const awayFormScore = toFinite(pred?.away_form) ?? profileFormByTeamId.get(awayTeamId) ?? null;
 
     bigGame = {
       fixtureId: Number(headline.id),
       matchday: Number(headline.matchday),
       kickoff: headline.kickoff,
-      home: buildBigGameTeam(Number(headline.home_team_id), cutoffMs),
-      away: buildBigGameTeam(Number(headline.away_team_id), cutoffMs),
+      home: buildBigGameTeam(homeTeamId, cutoffMs, homeFormScore),
+      away: buildBigGameTeam(awayTeamId, cutoffMs, awayFormScore),
       probHome: pHome,
       probDraw: pDraw,
       probAway: pAway,

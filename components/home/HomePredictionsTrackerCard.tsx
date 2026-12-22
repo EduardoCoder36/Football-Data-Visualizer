@@ -33,8 +33,8 @@ export function HomePredictionsTrackerCard({
           Match Predictions
         </h2>
         <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-          Every matchday forecast is locked before kickoff and scored honestly against final
-          results.
+          Every forecast dynamically factors in current form, injuries, and rest days, then locks
+          automatically before kickoff.
         </p>
 
         {accuracy ? (

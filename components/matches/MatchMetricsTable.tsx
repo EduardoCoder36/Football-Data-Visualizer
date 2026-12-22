@@ -78,13 +78,6 @@ export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) =
   const aAvail = match.away.availability;
   const pred = match.predictionV2;
 
-  const restScopeTag =
-    pred?.rest_scope === 'PL_CL'
-      ? 'PL/CL'
-      : pred?.rest_scope === 'PL_ONLY'
-        ? 'PL only'
-        : undefined;
-
   const drawPctText =
     pred !== null && !Number.isNaN(pred.prob_draw)
       ? `Draw ${Math.round(pred.prob_draw * 100)}%`
@@ -154,21 +147,6 @@ export const MatchMetricsTable: React.FC<MatchMetricsTableProps> = ({ match }) =
       homeNum: hTac?.fouls_p90 ?? null,
       awayNum: aTac?.fouls_p90 ?? null,
       mode: 'lower',
-    },
-    {
-      label: 'Rest Days',
-      subtitle: restScopeTag,
-      homeDisplay:
-        pred?.home_rest_days !== null && pred?.home_rest_days !== undefined
-          ? `${pred.home_rest_days.toFixed(1)}d${pred.home_fatigued ? ' (Short)' : ''}`
-          : '—',
-      awayDisplay:
-        pred?.away_rest_days !== null && pred?.away_rest_days !== undefined
-          ? `${pred.away_rest_days.toFixed(1)}d${pred.away_fatigued ? ' (Short)' : ''}`
-          : '—',
-      homeNum: pred?.home_rest_days ?? null,
-      awayNum: pred?.away_rest_days ?? null,
-      mode: 'higher',
     },
     {
       label: 'Squad Availability',

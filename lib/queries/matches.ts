@@ -328,6 +328,16 @@ export interface MatchModelProbabilities {
   favored: 'Home' | 'Draw' | 'Away';
 }
 
+export interface LastSeasonMeeting {
+  season: string;
+  homeTeam: MatchTeamInfo;
+  awayTeam: MatchTeamInfo;
+  homeScore: number;
+  awayScore: number;
+  isProxy: boolean;
+  proxyNote: string | null;
+}
+
 export interface MatchTelemetryData {
   id: number;
   season: string;
@@ -341,6 +351,7 @@ export interface MatchTelemetryData {
   prior_home_score: number | null;
   prior_away_score: number | null;
   is_promoted_replacement: boolean;
+  lastSeasonMeeting: LastSeasonMeeting | null;
   home: MatchTeamSnapshot;
   away: MatchTeamSnapshot;
   predictionV2: MatchModelProbabilities | null;
@@ -454,60 +465,107 @@ function roundTo(val: number, digits = 2): number {
   return Math.round(val * factor) / factor;
 }
 
-export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> {
-  const { currentSeason } = await getSeasonPair(supabasePublic);
+interface RawPrevFixtureRow {
+  id: number;
+  matchday: number;
+  kickoff: string;
+  home_team_id: number;
+  away_team_id: number;
+  home_score: number | null;
+  away_score: number | null;
+}
 
-  const [fixturesRes, teamsRes, trajectoriesRes, profilesV2Res, predsV2Res, availRes, rawStatsRes] =
-    await Promise.all([
-      supabasePublic
-        .from('fixtures')
-        .select('*')
-        .eq('season', currentSeason)
-        .order('matchday', { ascending: true })
-        .order('kickoff', { ascending: true }),
-      supabasePublic.from('teams').select('*').order('name', { ascending: true }),
-      supabasePublic
-        .from('team_trajectories')
-        .select('*')
-        .eq('season', currentSeason)
-        .order('games_played', { ascending: true }),
-      supabasePublic
-        .from('team_tactical_profiles_v2')
-        .select(
-          'team_id, team, season, matches_played, xg_matches_played, csv_matches_played, idx_attacking_threat, idx_finishing_accuracy, idx_territorial_pressure, idx_defensive_solidity, idx_discipline, idx_shot_suppression, idx_territory_resistance, dc_attack, dc_defense, form_score, floor, ceiling, chaos_index, xg_p90, xga_p90, goals_p90, goals_against_p90, saves_p90, shots_p90, sot_p90, corners_p90, fouls_p90, yellows_p90, reds_p90, opp_shots_p90, opp_sot_p90, opp_corners_p90, archetype, model_version, data_as_of'
-        )
-        .eq('season', currentSeason),
-      supabasePublic
-        .from('match_predictions_v2')
-        .select(
-          'id, match_id, matchday, season, model_version, home_team_id, away_team_id, home_team, away_team, prob_home, prob_draw, prob_away, tactical_delta, chaos_rating, home_floor, home_ceiling, away_floor, away_ceiling, lambda_home, lambda_away, rho_param, home_form, away_form, home_rest_days, away_rest_days, home_fatigued, away_fatigued, rest_scope, home_avail_share, away_avail_share, clash_chance_delta, clash_finish_delta, clash_territory_delta, clash_discipline_delta, is_cold_start, generated_at'
-        )
-        .eq('season', currentSeason)
-        .limit(1000),
-      supabasePublic
-        .from('team_availability_snapshots')
-        .select(
-          'team_id, fpl_event, squad_total_players, available_players, doubtful_players, unavailable_players, available_minutes_share, synced_at'
-        )
-        .eq('season', currentSeason)
-        .order('synced_at', { ascending: false })
-        .limit(100),
-      supabasePublic
-        .from('match_raw_stats')
-        .select(
-          'fixture_id, team_id, opponent_team_id, season, match_date, expected_goals, expected_goals_conceded, shots_total, shots_on_target, goalkeeper_saves, corners, fouls, yellow_cards, red_cards'
-        )
-        .eq('season', currentSeason)
-        .limit(1000),
-    ]);
+interface RawReplacementRow {
+  promoted_team_id: number;
+  relegated_team_id: number;
+}
+
+export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> {
+  const { currentSeason, previousSeason } = await getSeasonPair(supabasePublic);
+
+  const [
+    fixturesRes,
+    prevFixturesRes,
+    replacementsRes,
+    teamsRes,
+    trajectoriesRes,
+    profilesV2Res,
+    predsV2Res,
+    availRes,
+    rawStatsRes,
+  ] = await Promise.all([
+    supabasePublic
+      .from('fixtures')
+      .select('*')
+      .eq('season', currentSeason)
+      .order('matchday', { ascending: true })
+      .order('kickoff', { ascending: true }),
+    supabasePublic
+      .from('fixtures')
+      .select('id, matchday, kickoff, home_team_id, away_team_id, home_score, away_score')
+      .eq('season', previousSeason)
+      .eq('status', 'FINISHED')
+      .limit(500),
+    supabasePublic
+      .from('relegated_replacements')
+      .select('promoted_team_id, relegated_team_id')
+      .eq('season', currentSeason),
+    supabasePublic.from('teams').select('*').order('name', { ascending: true }),
+    supabasePublic
+      .from('team_trajectories')
+      .select('*')
+      .eq('season', currentSeason)
+      .order('games_played', { ascending: true }),
+    supabasePublic
+      .from('team_tactical_profiles_v2')
+      .select(
+        'team_id, team, season, matches_played, xg_matches_played, csv_matches_played, idx_attacking_threat, idx_finishing_accuracy, idx_territorial_pressure, idx_defensive_solidity, idx_discipline, idx_shot_suppression, idx_territory_resistance, dc_attack, dc_defense, form_score, floor, ceiling, chaos_index, xg_p90, xga_p90, goals_p90, goals_against_p90, saves_p90, shots_p90, sot_p90, corners_p90, fouls_p90, yellows_p90, reds_p90, opp_shots_p90, opp_sot_p90, opp_corners_p90, archetype, model_version, data_as_of'
+      )
+      .eq('season', currentSeason),
+    supabasePublic
+      .from('match_predictions_v2')
+      .select(
+        'id, match_id, matchday, season, model_version, home_team_id, away_team_id, home_team, away_team, prob_home, prob_draw, prob_away, tactical_delta, chaos_rating, home_floor, home_ceiling, away_floor, away_ceiling, lambda_home, lambda_away, rho_param, home_form, away_form, home_rest_days, away_rest_days, home_fatigued, away_fatigued, rest_scope, home_avail_share, away_avail_share, clash_chance_delta, clash_finish_delta, clash_territory_delta, clash_discipline_delta, is_cold_start, generated_at'
+      )
+      .eq('season', currentSeason)
+      .limit(1000),
+    supabasePublic
+      .from('team_availability_snapshots')
+      .select(
+        'team_id, fpl_event, squad_total_players, available_players, doubtful_players, unavailable_players, available_minutes_share, synced_at'
+      )
+      .eq('season', currentSeason)
+      .order('synced_at', { ascending: false })
+      .limit(100),
+    supabasePublic
+      .from('match_raw_stats')
+      .select(
+        'fixture_id, team_id, opponent_team_id, season, match_date, expected_goals, expected_goals_conceded, shots_total, shots_on_target, goalkeeper_saves, corners, fouls, yellow_cards, red_cards'
+      )
+      .eq('season', currentSeason)
+      .limit(1000),
+  ]);
 
   const fixtures = (fixturesRes.data || []) as FixtureRow[];
+  const prevFixtures = (prevFixturesRes.data || []) as RawPrevFixtureRow[];
+  const replacements = (replacementsRes.data || []) as RawReplacementRow[];
   const teams = (teamsRes.data || []) as TeamRow[];
   const trajectories = (trajectoriesRes.data || []) as TeamTrajectoryRow[];
   const profilesV2 = (profilesV2Res.data || []) as RawTacticalProfileV2Row[];
   const predsV2 = (predsV2Res.data || []) as RawMatchPredictionV2Row[];
   const availRows = (availRes.data || []) as RawAvailabilitySnapshotRow[];
   const rawStatsRows = (rawStatsRes.data || []) as RawMatchStatsRow[];
+
+  const promotedToRelegatedMap = new Map<number, number>();
+  replacements.forEach((r) => {
+    promotedToRelegatedMap.set(Number(r.promoted_team_id), Number(r.relegated_team_id));
+  });
+
+  const prevFixtureByPair = new Map<string, RawPrevFixtureRow>();
+  prevFixtures.forEach((pf) => {
+    if (pf.home_score === null || pf.away_score === null) return;
+    prevFixtureByPair.set(`${Number(pf.home_team_id)}_${Number(pf.away_team_id)}`, pf);
+  });
 
   const teamById = new Map<number, MatchTeamInfo>();
   teams.forEach((t) => {
@@ -980,6 +1038,39 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
 
     const kickoffMs = new Date(f.kickoff).getTime();
 
+    const homeReplaced = promotedToRelegatedMap.has(Number(f.home_team_id));
+    const awayReplaced = promotedToRelegatedMap.has(Number(f.away_team_id));
+    const lookupHomeId = promotedToRelegatedMap.get(Number(f.home_team_id)) ?? Number(f.home_team_id);
+    const lookupAwayId = promotedToRelegatedMap.get(Number(f.away_team_id)) ?? Number(f.away_team_id);
+    const prevMatch = prevFixtureByPair.get(`${lookupHomeId}_${lookupAwayId}`);
+
+    let lastSeasonMeeting: LastSeasonMeeting | null = null;
+    if (prevMatch && prevMatch.home_score !== null && prevMatch.away_score !== null) {
+      const prevHomeTeam =
+        teamById.get(Number(prevMatch.home_team_id)) || makeTeamFallback(Number(prevMatch.home_team_id));
+      const prevAwayTeam =
+        teamById.get(Number(prevMatch.away_team_id)) || makeTeamFallback(Number(prevMatch.away_team_id));
+      const isProxy = homeReplaced || awayReplaced;
+      let proxyNote: string | null = null;
+      if (homeReplaced && awayReplaced) {
+        proxyNote = `Proxy: ${prevHomeTeam.tla} & ${prevAwayTeam.tla}`;
+      } else if (homeReplaced) {
+        proxyNote = `Proxy: ${prevHomeTeam.tla} for ${homeTeam.tla}`;
+      } else if (awayReplaced) {
+        proxyNote = `Proxy: ${prevAwayTeam.tla} for ${awayTeam.tla}`;
+      }
+
+      lastSeasonMeeting = {
+        season: previousSeason,
+        homeTeam: prevHomeTeam,
+        awayTeam: prevAwayTeam,
+        homeScore: Number(prevMatch.home_score),
+        awayScore: Number(prevMatch.away_score),
+        isProxy,
+        proxyNote,
+      };
+    }
+
     return {
       id: f.id,
       season: f.season,
@@ -993,6 +1084,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
       prior_home_score: f.prior_home_score,
       prior_away_score: f.prior_away_score,
       is_promoted_replacement: f.is_promoted_replacement,
+      lastSeasonMeeting,
       home: {
         team: homeTeam,
         tactical: homeTac,

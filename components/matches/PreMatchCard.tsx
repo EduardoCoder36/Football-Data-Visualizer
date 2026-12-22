@@ -22,10 +22,11 @@ export interface PreMatchCardProps {
   isHistoricalPreMatch?: boolean;
 }
 
-const KPI_PLACEHOLDERS = [
-  { id: 'fatigue-check', label: 'Rest & Fatigue' },
-  { id: 'squad-health', label: 'Squad Health' },
-] as const;
+function formatSeasonShort(season: string): string {
+  if (!season.includes('/')) return season;
+  const [start, end] = season.split('/');
+  return `${start}/${end.slice(-2)}`;
+}
 
 const HOME_COLOR_LIGHT = '#0284c7';
 const HOME_COLOR_DARK = '#38bdf8';
@@ -520,36 +521,100 @@ export const PreMatchCard: React.FC<PreMatchCardProps> = ({
             );
           })}
 
-          {KPI_PLACEHOLDERS.map((kpi) => {
+          {/* Card 5 — Last Year's Result (with promoted-club proxy support) */}
+          {(() => {
+            const meeting = match.lastSeasonMeeting;
+            if (meeting) {
+              const seasonShort = formatSeasonShort(meeting.season);
+              const proxyTooltip = meeting.isProxy
+                ? `Proxy fixture from ${seasonShort} using ${meeting.homeTeam.short_name} vs ${meeting.awayTeam.short_name}`
+                : undefined;
+
+              return (
+                <div
+                  key="last-years-result"
+                  title={proxyTooltip}
+                  className="flex flex-col justify-between rounded-xl border border-slate-300/90 bg-slate-50/80 p-3 dark:border-slate-700/90 dark:bg-brand-stadium/40"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    Last Year&apos;s Result
+                  </span>
+                  <div className="mt-2 flex items-center gap-1">
+                    <GenericTeamCrest
+                      team={{
+                        id: meeting.homeTeam.id,
+                        name: meeting.homeTeam.name,
+                        tla: meeting.homeTeam.tla,
+                      }}
+                      size={18}
+                    />
+                    <span className="whitespace-nowrap font-mono text-[11px] font-black tabular-nums text-slate-900 dark:text-white">
+                      {meeting.homeTeam.tla} {meeting.homeScore}–{meeting.awayScore}{' '}
+                      {meeting.awayTeam.tla}
+                    </span>
+                    <GenericTeamCrest
+                      team={{
+                        id: meeting.awayTeam.id,
+                        name: meeting.awayTeam.name,
+                        tla: meeting.awayTeam.tla,
+                      }}
+                      size={18}
+                    />
+                  </div>
+                  <span
+                    className={`mt-1 text-[10px] font-medium leading-snug ${
+                      meeting.isProxy
+                        ? 'text-amber-800 dark:text-amber-300'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {meeting.isProxy && meeting.proxyNote
+                      ? `${seasonShort} · ${meeting.proxyNote}`
+                      : `${seasonShort} exact fixture`}
+                  </span>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key="last-years-result"
+                className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300/90 bg-slate-50/80 p-3 dark:border-slate-700/90 dark:bg-brand-stadium/40"
+              >
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  Last Year&apos;s Result
+                </span>
+                <span className="mt-2 font-mono text-lg font-black text-slate-400 dark:text-slate-500">
+                  —
+                </span>
+                <span className="mt-1 text-[10px] font-medium text-slate-600 dark:text-slate-400">
+                  No 2025/26 fixture
+                </span>
+              </div>
+            );
+          })()}
+
+          {/* Card 6 — Squad Health */}
+          {(() => {
             const pred = match.predictionV2;
-            const isRest = kpi.id === 'fatigue-check';
-            const hasRest =
-              isRest &&
-              pred?.home_rest_days !== null &&
-              pred?.home_rest_days !== undefined &&
-              pred?.away_rest_days !== null &&
-              pred?.away_rest_days !== undefined;
             const hasHealth =
-              !isRest &&
               pred?.home_avail_share !== null &&
               pred?.home_avail_share !== undefined &&
               pred?.away_avail_share !== null &&
               pred?.away_avail_share !== undefined;
 
-            if (hasRest || hasHealth) {
-              const valueText = hasRest
-                ? `${pred!.home_rest_days!.toFixed(0)}d / ${pred!.away_rest_days!.toFixed(0)}d`
-                : `${Math.round(pred!.home_avail_share! * 100)}% / ${Math.round(
-                    pred!.away_avail_share! * 100
-                  )}%`;
+            if (hasHealth) {
+              const valueText = `${Math.round(pred!.home_avail_share! * 100)}% / ${Math.round(
+                pred!.away_avail_share! * 100
+              )}%`;
               const subText = `${match.home.team.tla} vs ${match.away.team.tla}`;
               return (
                 <div
-                  key={kpi.id}
+                  key="squad-health"
                   className="flex flex-col justify-between rounded-xl border border-slate-300/90 bg-slate-50/80 p-3 dark:border-slate-700/90 dark:bg-brand-stadium/40"
                 >
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                    {kpi.label}
+                    Squad Health
                   </span>
                   <span className="mt-2 font-mono text-base font-black tabular-nums text-slate-900 dark:text-white">
                     {valueText}
@@ -563,11 +628,11 @@ export const PreMatchCard: React.FC<PreMatchCardProps> = ({
 
             return (
               <div
-                key={kpi.id}
+                key="squad-health"
                 className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300/90 bg-slate-50/80 p-3 dark:border-slate-700/90 dark:bg-brand-stadium/40"
               >
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  {kpi.label}
+                  Squad Health
                 </span>
                 <span className="mt-2 font-mono text-lg font-black text-slate-400 dark:text-slate-500">
                   —
@@ -577,7 +642,7 @@ export const PreMatchCard: React.FC<PreMatchCardProps> = ({
                 </span>
               </div>
             );
-          })}
+          })()}
         </div>
       </div>
 

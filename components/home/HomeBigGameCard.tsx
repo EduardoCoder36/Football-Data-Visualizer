@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import GenericTeamCrest from '@/components/analytics/GenericTeamCrest';
+import { UnderlyingFormBars } from '@/components/models/UnderlyingFormBars';
 import { HomeBigGameData, HomeBigGameTeam } from '@/lib/queries/homeOverview';
 
 function formatClubDisplay(name: string): string {
@@ -76,7 +77,7 @@ function TeamFormMiniCard({ team, venueLabel }: { team: HomeBigGameTeam; venueLa
         </span>
         {team.last5AvgXg !== null && team.last5AvgXga !== null && (
           <span className="font-mono text-[10.5px] text-slate-600 dark:text-slate-400">
-            xG {team.last5AvgXg.toFixed(2)} / xGA {team.last5AvgXga.toFixed(2)}
+            xG/game {team.last5AvgXg.toFixed(2)} · xGA/game {team.last5AvgXga.toFixed(2)}
           </span>
         )}
       </div>
@@ -129,9 +130,6 @@ export function HomeBigGameCard({ bigGame, upcomingGw }: HomeBigGameCardProps) {
               {formatKickoff(bigGame.kickoff)}
             </span>
           </div>
-          <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-            Combined Rank #{bigGame.home.rank + bigGame.away.rank}
-          </span>
         </div>
 
         <h2
@@ -158,6 +156,19 @@ export function HomeBigGameCard({ bigGame, upcomingGw }: HomeBigGameCardProps) {
                   {bigGame.home.points} pts
                 </span>
               </div>
+              {bigGame.home.formScore !== null && (
+                <div className="mt-1.5 flex items-center justify-center gap-1.5 sm:justify-end">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                    Form
+                  </span>
+                  <UnderlyingFormBars
+                    formScore={bigGame.home.formScore}
+                    teamName={formatClubDisplay(bigGame.home.shortName)}
+                    align="right"
+                    showLabel
+                  />
+                </div>
+              )}
             </div>
             <div className="order-1 shrink-0 sm:order-2">
               <GenericTeamCrest
@@ -199,6 +210,19 @@ export function HomeBigGameCard({ bigGame, upcomingGw }: HomeBigGameCardProps) {
                   {bigGame.away.points} pts
                 </span>
               </div>
+              {bigGame.away.formScore !== null && (
+                <div className="mt-1.5 flex items-center justify-center gap-1.5 sm:justify-start">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                    Form
+                  </span>
+                  <UnderlyingFormBars
+                    formScore={bigGame.away.formScore}
+                    teamName={formatClubDisplay(bigGame.away.shortName)}
+                    align="left"
+                    showLabel
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -241,10 +265,7 @@ export function HomeBigGameCard({ bigGame, upcomingGw }: HomeBigGameCardProps) {
       </div>
 
       {/* Footer Actions */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-4 dark:border-slate-800/80">
-        <p className="text-xs text-slate-600 dark:text-slate-400">
-          Picked by lowest combined league position for GW {bigGame.matchday}.
-        </p>
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-slate-200/80 pt-4 dark:border-slate-800/80">
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/matches"
