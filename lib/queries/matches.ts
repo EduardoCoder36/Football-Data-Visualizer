@@ -8,6 +8,9 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 const supabasePublic = createClient(supabaseUrl, supabaseAnonKey, {
   db: { schema: 'public' },
+  global: {
+    fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
+  },
 });
 
 interface RawTacticalProfileV2Row {
@@ -257,6 +260,16 @@ export interface MatchTrajectoryPoint {
   away_ga: number | null;
 }
 
+export interface PreKickoffSeasonTotals {
+  games_played: number;
+  points: number;
+  goals_for: number;
+  goals_against: number;
+  xg_games: number;
+  xg_total: number | null;
+  xga_total: number | null;
+}
+
 export interface MatchTeamSnapshot {
   team: MatchTeamInfo;
   tactical: MatchTacticalMetrics | null;
@@ -282,6 +295,7 @@ export interface MatchTeamSnapshot {
   availability: MatchAvailabilitySummary;
   rawStats: MatchRawStatsSummary | null;
   seasonXgTotals: SeasonXgTotals;
+  preKickoffTotals: PreKickoffSeasonTotals;
   seasonRawAverages: SeasonRawAverages;
   lastFiveXg: LastFiveXgPoint[];
   lastTenCumulative: LastTenCumulativePoint[];
@@ -501,7 +515,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
       id: t.id,
       name: t.name,
       short_name: t.short_name,
-      tla: t.tla,
+      tla: resolveCanonicalTla({ id: t.id, name: t.name, tla: t.tla }),
       crest_url: null,
       is_promoted: t.is_promoted,
     });
@@ -648,6 +662,64 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
       };
     }
     return { games_with_xg: 0, xg_total: null, xga_total: null };
+  };
+
+  const computePreKickoffTotals = (
+    teamId: number,
+    cutoffMs: number
+  ): PreKickoffSeasonTotals => {
+    const history = finishedByTeamId.get(teamId) || [];
+    const prior = Number.isNaN(cutoffMs)
+      ? history
+      : history.filter((item) => item.kickoffMs < cutoffMs);
+
+    let gp = 0;
+    let pts = 0;
+    let gf = 0;
+    let ga = 0;
+    let xgGames = 0;
+    let xgSum = 0;
+    let xgaSum = 0;
+    let hasXg = false;
+    let hasXga = false;
+
+    prior.forEach(({ fixture }) => {
+      const isHome = fixture.home_team_id === teamId;
+      const teamScore = isHome ? fixture.home_score : fixture.away_score;
+      const oppScore = isHome ? fixture.away_score : fixture.home_score;
+      if (teamScore !== null && oppScore !== null) {
+        gp += 1;
+        gf += teamScore;
+        ga += oppScore;
+        if (teamScore > oppScore) pts += 3;
+        else if (teamScore === oppScore) pts += 1;
+      }
+
+      const raw = rawStatsByKey.get(`${fixture.id}_${teamId}`);
+      const xg = toNumOrNull(raw?.expected_goals);
+      const xga = toNumOrNull(raw?.expected_goals_conceded);
+      if (xg !== null || xga !== null) {
+        xgGames += 1;
+        if (xg !== null) {
+          xgSum += xg;
+          hasXg = true;
+        }
+        if (xga !== null) {
+          xgaSum += xga;
+          hasXga = true;
+        }
+      }
+    });
+
+    return {
+      games_played: gp,
+      points: pts,
+      goals_for: gf,
+      goals_against: ga,
+      xg_games: xgGames,
+      xg_total: hasXg ? roundTo(xgSum, 2) : null,
+      xga_total: hasXga ? roundTo(xgaSum, 2) : null,
+    };
   };
 
   const computeSeasonRawAverages = (teamId: number): SeasonRawAverages => {
@@ -950,6 +1022,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         availability: availByTeamId.get(f.home_team_id) || EMPTY_AVAILABILITY,
         rawStats: toRawStatsSummary(rawStatsByKey.get(`${f.id}_${f.home_team_id}`)),
         seasonXgTotals: computeSeasonXgTotals(f.home_team_id, homeTac),
+        preKickoffTotals: computePreKickoffTotals(f.home_team_id, kickoffMs),
         seasonRawAverages: computeSeasonRawAverages(f.home_team_id),
         lastFiveXg: computeLastFiveXg(f.home_team_id, kickoffMs),
         lastTenCumulative: computeLastTenCumulative(f.home_team_id, kickoffMs),
@@ -984,6 +1057,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
         availability: availByTeamId.get(f.away_team_id) || EMPTY_AVAILABILITY,
         rawStats: toRawStatsSummary(rawStatsByKey.get(`${f.id}_${f.away_team_id}`)),
         seasonXgTotals: computeSeasonXgTotals(f.away_team_id, awayTac),
+        preKickoffTotals: computePreKickoffTotals(f.away_team_id, kickoffMs),
         seasonRawAverages: computeSeasonRawAverages(f.away_team_id),
         lastFiveXg: computeLastFiveXg(f.away_team_id, kickoffMs),
         lastTenCumulative: computeLastTenCumulative(f.away_team_id, kickoffMs),
@@ -1001,13 +1075,7 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
       ? Array.from(matchdaySet).sort((a, b) => a - b)
       : Array.from({ length: 38 }, (_, i) => i + 1);
 
-  const liveOrFinished = matchTelemetry.filter(
-    (m) => m.status === 'LIVE' || m.status === 'IN_PLAY' || m.status === 'PAUSED' || m.status === 'FINISHED'
-  );
-  const defaultMatchday =
-    liveOrFinished.length > 0
-      ? Math.max(...liveOrFinished.map((m) => m.matchday))
-      : availableMatchdays[0] || 1;
+  const defaultMatchday = resolveDefaultMatchday(matchTelemetry, availableMatchdays);
 
   return {
     season: currentSeason,
@@ -1015,6 +1083,51 @@ export async function getMatchesExplorerData(): Promise<MatchesExplorerPayload> 
     availableMatchdays,
     matches: matchTelemetry,
   };
+}
+
+/**
+ * Resolves the default active/upcoming matchday safely:
+ * 1. Earliest LIVE / IN_PLAY / PAUSED matchday if any game is live.
+ * 2. Earliest matchday with a future-dated SCHEDULED / TIMED fixture (guards against old postponed games pinning the view).
+ * 3. Fallback: earliest SCHEDULED/TIMED fixture, else latest FINISHED fixture, else last available matchday.
+ */
+export function resolveDefaultMatchday(
+  matches: Array<{ matchday: number; status: string; kickoff: string }>,
+  availableMatchdays: number[],
+  nowMs: number = Date.now()
+): number {
+  const live = matches.filter(
+    (m) => m.status === 'LIVE' || m.status === 'IN_PLAY' || m.status === 'PAUSED'
+  );
+  if (live.length > 0) {
+    return Math.min(...live.map((m) => Number(m.matchday)));
+  }
+
+  const upcoming = matches.filter((m) => {
+    const status = String(m.status || '').toUpperCase();
+    return status === 'SCHEDULED' || status === 'TIMED';
+  });
+
+  const cutoffMs = nowMs - 3 * 60 * 60 * 1000;
+  const futureUpcoming = upcoming
+    .map((m) => ({ matchday: Number(m.matchday), kickoffMs: Date.parse(m.kickoff) }))
+    .filter((item) => Number.isFinite(item.kickoffMs) && item.kickoffMs >= cutoffMs)
+    .sort((a, b) => a.kickoffMs - b.kickoffMs || b.matchday - a.matchday);
+
+  if (futureUpcoming.length > 0) {
+    return futureUpcoming[0].matchday;
+  }
+
+  if (upcoming.length > 0) {
+    return Math.min(...upcoming.map((m) => Number(m.matchday)));
+  }
+
+  const finished = matches.filter((m) => m.status === 'FINISHED');
+  if (finished.length > 0) {
+    return Math.max(...finished.map((m) => Number(m.matchday)));
+  }
+
+  return availableMatchdays[availableMatchdays.length - 1] || 1;
 }
 
 export async function getFeaturedMatchesData(): Promise<FeaturedMatchesPayload> {

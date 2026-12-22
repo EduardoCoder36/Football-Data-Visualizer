@@ -5,6 +5,7 @@ import GenericTeamCrest from '@/components/analytics/GenericTeamCrest';
 import { MatchweekScroller } from '@/components/matches/MatchweekScroller';
 import { PostMatchCard } from '@/components/matches/PostMatchCard';
 import { PreMatchCard } from '@/components/matches/PreMatchCard';
+import { PreMatchForecastSnapshot } from '@/components/matches/PreMatchForecastSnapshot';
 import { MatchMetricsTable } from '@/components/matches/MatchMetricsTable';
 import { MatchesExplorerPayload, MatchTelemetryData } from '@/lib/queries/matches';
 
@@ -48,6 +49,7 @@ export const MatchesExplorerClient: React.FC<MatchesExplorerClientProps> = ({
 
   const [selectedMatchday, setSelectedMatchday] = useState<number>(defaultMatchday);
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
+  const [completedModeById, setCompletedModeById] = useState<Record<number, 'post' | 'pre'>>({});
   const [userInteracted, setUserInteracted] = useState(false);
 
   const gameweekMatches = useMemo(() => {
@@ -100,7 +102,7 @@ export const MatchesExplorerClient: React.FC<MatchesExplorerClientProps> = ({
               onClick={() => handleSelectMatchday(defaultMatchday)}
               className="cursor-pointer font-semibold text-brand-green-day hover:text-[#008C3A] transition-colors dark:text-brand-green dark:hover:text-emerald-300"
             >
-              Jump to Active Round (GW {defaultMatchday}) →
+              Jump to Upcoming Round (GW {defaultMatchday}) →
             </button>
             {gameweekMatches.length > 0 && (
               <button
@@ -119,6 +121,8 @@ export const MatchesExplorerClient: React.FC<MatchesExplorerClientProps> = ({
           selectedMatchday={selectedMatchday}
           onSelectMatchday={handleSelectMatchday}
           activeMatchday={defaultMatchday}
+          pastBeforeMatchday={defaultMatchday}
+          pulseActiveDot
           userInteracted={userInteracted}
         />
       </section>
@@ -225,11 +229,66 @@ export const MatchesExplorerClient: React.FC<MatchesExplorerClientProps> = ({
                   </div>
                 </button>
 
-                {/* Expanded Inline Card: Post-Match Recap OR Pre-Match Context + 11-row Table */}
+                {/* Expanded Inline Card: Post-Match / Pre-Match Toggle for Finished OR Pre-Match Context + Table */}
                 {isExpanded && (
                   <div className="space-y-4 border-t border-slate-200/90 bg-slate-100/60 p-4 sm:p-5 dark:border-slate-800/80 dark:bg-brand-black/60">
                     {isFinished ? (
-                      <PostMatchCard match={match} />
+                      (() => {
+                        const mode = completedModeById[match.id] ?? 'post';
+                        const setMode = (nextMode: 'post' | 'pre') =>
+                          setCompletedModeById((prev) => ({ ...prev, [match.id]: nextMode }));
+
+                        return (
+                          <div className="space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div
+                                role="group"
+                                aria-label="Completed match view"
+                                className="inline-flex items-center gap-1 rounded-xl border border-slate-300/80 bg-white/90 p-1 shadow-xs dark:border-slate-700/80 dark:bg-brand-stadium/80"
+                              >
+                                <button
+                                  type="button"
+                                  aria-pressed={mode === 'post'}
+                                  onClick={() => setMode('post')}
+                                  className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day ${
+                                    mode === 'post'
+                                      ? 'bg-brand-green-day text-white shadow-sm dark:bg-brand-green dark:text-brand-black'
+                                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+                                  }`}
+                                >
+                                  Post-Match
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-pressed={mode === 'pre'}
+                                  onClick={() => setMode('pre')}
+                                  className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-day ${
+                                    mode === 'pre'
+                                      ? 'bg-brand-cyan-day text-white shadow-sm dark:bg-brand-cyan dark:text-brand-black'
+                                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+                                  }`}
+                                >
+                                  Pre-Match
+                                </button>
+                              </div>
+                              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                {mode === 'post'
+                                  ? 'Full-time stats and post-match takeaways'
+                                  : 'Locked forecast and pre-kickoff club profiles'}
+                              </span>
+                            </div>
+
+                            {mode === 'post' ? (
+                              <PostMatchCard match={match} />
+                            ) : (
+                              <>
+                                <PreMatchForecastSnapshot match={match} />
+                                <PreMatchCard match={match} isHistoricalPreMatch />
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()
                     ) : (
                       <>
                         <PreMatchCard match={match} />

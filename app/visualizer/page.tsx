@@ -40,6 +40,7 @@ export default function VisualizerPage() {
   const [trajectories, setTrajectories] = useState<TrajectoryDataRow[]>([]);
   const [selectedTeamIds, setSelectedTeamIds] = useState<number[]>([ARSENAL_ID]);
   const [viewMode, setViewMode] = useState<ViewMode>('comparison');
+  const [isChartExpanded, setIsChartExpanded] = useState(false);
   const [maxSelectionError, setMaxSelectionError] = useState<string | null>(null);
   const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeSeason, setActiveSeason] = useState<string>(
@@ -228,8 +229,9 @@ export default function VisualizerPage() {
   const selectedClubs = teams.filter((t) => selectedTeamIds.includes(t.id));
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 text-slate-900 sm:px-6 lg:px-8 dark:text-neutral-100">
+    <main className="w-full space-y-6 py-8 text-slate-900 dark:text-neutral-100">
       {/* SplitPitch Hero Card */}
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
       <section
         aria-label="Visualisations and Comparisons introduction"
         className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-gradient-to-br from-white/95 via-[#F4FBF8]/95 to-[#E5F6EC]/90 p-6 shadow-xl shadow-sky-950/[0.06] backdrop-blur-md sm:p-8 dark:border-slate-800/90 dark:from-brand-stadium/95 dark:via-[#121821]/95 dark:to-brand-black/95 dark:shadow-2xl dark:shadow-black/50"
@@ -293,8 +295,10 @@ export default function VisualizerPage() {
           </div>
         </div>
       </section>
+      </div>
 
       {loading ? (
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/90 bg-white/95 p-14 text-center shadow-sm backdrop-blur-md dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none">
           <div className="mb-3 h-7 w-7 animate-spin rounded-full border-2 border-brand-green-day border-t-transparent dark:border-brand-green dark:border-t-transparent" />
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
@@ -304,27 +308,42 @@ export default function VisualizerPage() {
             Preparing club trajectories and match results
           </p>
         </div>
+        </div>
       ) : (
         <>
-          <TeamSelectorBar
-            teams={teams}
-            selectedTeamIds={selectedTeamIds}
-            onToggleTeam={handleToggleTeam}
-            viewMode={viewMode}
-            maxSelectionError={maxSelectionError}
-            onDismissError={clearSelectionError}
-          />
+          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+            <TeamSelectorBar
+              teams={teams}
+              selectedTeamIds={selectedTeamIds}
+              onToggleTeam={handleToggleTeam}
+              viewMode={viewMode}
+              maxSelectionError={maxSelectionError}
+              onDismissError={clearSelectionError}
+            />
+          </div>
 
-          <TrajectoryChart
-            teams={teams}
-            selectedTeamIds={selectedTeamIds}
-            trajectories={trajectories}
-            viewMode={viewMode}
-            onViewModeChange={handleViewModeChange}
-            onSelectSingleTeam={handleSelectSingleTeam}
-          />
+          <div
+            className={
+              isChartExpanded
+                ? 'mx-auto w-full max-w-none px-4 transition-all duration-200 sm:px-6 lg:px-5'
+                : 'mx-auto w-full max-w-7xl px-4 transition-all duration-200 sm:px-6 lg:px-8'
+            }
+          >
+            <TrajectoryChart
+              teams={teams}
+              selectedTeamIds={selectedTeamIds}
+              trajectories={trajectories}
+              viewMode={viewMode}
+              onViewModeChange={handleViewModeChange}
+              onSelectSingleTeam={handleSelectSingleTeam}
+              onToggleTeam={handleToggleTeam}
+              isExpanded={isChartExpanded}
+              onToggleExpand={() => setIsChartExpanded((prev) => !prev)}
+            />
+          </div>
 
           {/* Match-by-Match Results Section */}
+          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           {selectedTeamIds.length === 1 ? (
             <FixtureResultsTable teamId={selectedTeamIds[0]} season={activeSeason} />
           ) : (
@@ -364,6 +383,7 @@ export default function VisualizerPage() {
               </div>
             </section>
           )}
+          </div>
         </>
       )}
     </main>

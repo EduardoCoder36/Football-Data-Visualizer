@@ -11,7 +11,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { TeamOption } from "./TeamSelectorBar";
-import GenericTeamCrest from "./GenericTeamCrest";
+import GenericTeamCrest, { resolveCanonicalTla } from "./GenericTeamCrest";
 import { getAccessibleTeamColor } from "../../constants/teamColors";
 import { MetricType } from "../../types/trajectory";
 import { MetricToggle } from "../charts/MetricToggle";
@@ -54,6 +54,9 @@ export interface TrajectoryChartProps {
   viewMode?: ViewMode;
   onViewModeChange?: (mode: ViewMode) => void;
   onSelectSingleTeam?: (teamId: number) => void;
+  onToggleTeam?: (teamId: number) => void;
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
 }
 
 interface PointCoord {
@@ -359,6 +362,9 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   trajectories,
   viewMode: controlledViewMode,
   onViewModeChange,
+  onToggleTeam,
+  isExpanded = false,
+  onToggleExpand,
 }) => {
   const { theme } = useTheme();
   const isDark = theme === "dark";
@@ -395,14 +401,24 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
 
   // Animation key counter to trigger progressive line-draw and travelling football bounce
   const [bounceAnimKey, setBounceAnimKey] = useState<number>(1);
+  const [skipAnimForExpand, setSkipAnimForExpand] = useState<boolean>(false);
+  const prevExpandedRef = useRef<boolean>(isExpanded);
 
   // Coordinate buffer populated synchronously during Recharts dot rendering
   const seriesCoordsRef = useRef<Record<string, PointCoord[]>>({});
 
   useEffect(() => {
+    if (prevExpandedRef.current !== isExpanded) {
+      prevExpandedRef.current = isExpanded;
+      seriesCoordsRef.current = {};
+      setSkipAnimForExpand(true);
+      return;
+    }
     seriesCoordsRef.current = {};
+    setSkipAnimForExpand(false);
     setBounceAnimKey((prev) => prev + 1);
   }, [
+    isExpanded,
     viewMode,
     comparisonLayout,
     selectedTeamIds,
@@ -605,13 +621,20 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   }, [zoomMode, comparisonRollingStartGW, comparisonRollingEndGW, maxComparisonGamesPlayed]);
 
   const visibleComparisonChartData = useMemo(() => {
-    if (zoomMode !== "rolling_8") return comparisonChartData;
-    return comparisonChartData.filter(
-      (row) =>
-        row.gamesPlayed >= comparisonRollingStartGW &&
-        row.gamesPlayed <= comparisonRollingEndGW
-    );
-  }, [comparisonChartData, zoomMode, comparisonRollingStartGW, comparisonRollingEndGW]);
+    if (zoomMode === "rolling_8") {
+      return comparisonChartData.filter(
+        (row) =>
+          row.gamesPlayed >= comparisonRollingStartGW &&
+          row.gamesPlayed <= comparisonRollingEndGW
+      );
+    }
+    if (zoomMode === "season_to_date") {
+      return comparisonChartData.filter(
+        (row) => row.gamesPlayed <= maxComparisonGamesPlayed
+      );
+    }
+    return comparisonChartData;
+  }, [comparisonChartData, zoomMode, comparisonRollingStartGW, comparisonRollingEndGW, maxComparisonGamesPlayed]);
 
   const comparisonXTicks = useMemo(() => {
     if (zoomMode !== "rolling_8") return undefined;
@@ -841,13 +864,20 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   ];
 
   const visibleTeamMetricsChartData = useMemo(() => {
-    if (zoomMode !== "rolling_8") return teamMetricsChartData;
-    return teamMetricsChartData.filter(
-      (row) =>
-        Number(row.gamesPlayed) >= teamMetricsRollingStartGW &&
-        Number(row.gamesPlayed) <= teamMetricsRollingEndGW
-    );
-  }, [teamMetricsChartData, zoomMode, teamMetricsRollingStartGW, teamMetricsRollingEndGW]);
+    if (zoomMode === "rolling_8") {
+      return teamMetricsChartData.filter(
+        (row) =>
+          Number(row.gamesPlayed) >= teamMetricsRollingStartGW &&
+          Number(row.gamesPlayed) <= teamMetricsRollingEndGW
+      );
+    }
+    if (zoomMode === "season_to_date") {
+      return teamMetricsChartData.filter(
+        (row) => Number(row.gamesPlayed) <= maxTeamMetricsGamesPlayed
+      );
+    }
+    return teamMetricsChartData;
+  }, [teamMetricsChartData, zoomMode, teamMetricsRollingStartGW, teamMetricsRollingEndGW, maxTeamMetricsGamesPlayed]);
 
   const teamMetricsXTicks = useMemo(() => {
     if (zoomMode !== "rolling_8") return undefined;
@@ -996,7 +1026,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
       <div className={`w-full min-w-0 ${heightClass}`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
-            key={`comp-${chartKeySuffix}-${bounceAnimKey}`}
+            key={`comp-${chartKeySuffix}-${isExpanded ? "exp" : "def"}-${bounceAnimKey}`}
             data={visibleComparisonChartData}
             margin={{ top: 18, right: 24, left: 6, bottom: 24 }}
           >
@@ -1102,19 +1132,39 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                     name={`${displayName} (${metricLabel})`}
                     stroke={baseColor}
                     strokeWidth={3}
-                    isAnimationActive={true}
+                    isAnimationActive={!skipAnimForExpand}
                     animationDuration={seriesDurationMs}
                     animationEasing="linear"
-                    dot={(dotProps) =>
-                      renderFootballNode(
-                        dotProps,
-                        `comp-${chartKeySuffix}-${team.id}`,
-                        baseColor,
-                        maxVisibleCompGW,
-                        visibleComparisonChartData,
-                        dataKey,
-                        seriesDurationMs
-                      )
+                    dot={
+                      skipAnimForExpand
+                        ? (dotProps: { cx?: number; cy?: number; index?: number; value?: unknown }) => {
+                            if (
+                              typeof dotProps.cx !== "number" ||
+                              typeof dotProps.cy !== "number" ||
+                              dotProps.value === null ||
+                              dotProps.value === undefined
+                            ) {
+                              return <g key={`empty-static-${dotProps.index}`} />;
+                            }
+                            return (
+                              <g
+                                key={`static-${team.id}-${dotProps.index}`}
+                                transform={`translate(${dotProps.cx}, ${dotProps.cy})`}
+                              >
+                                <ClassicFootballGraphic r={5.4} seriesColor={baseColor} isDark={isDark} />
+                              </g>
+                            );
+                          }
+                        : (dotProps) =>
+                            renderFootballNode(
+                              dotProps,
+                              `comp-${chartKeySuffix}-${team.id}`,
+                              baseColor,
+                              maxVisibleCompGW,
+                              visibleComparisonChartData,
+                              dataKey,
+                              seriesDurationMs
+                            )
                     }
                     activeDot={(dotProps: { cx?: number; cy?: number }) => {
                       if (typeof dotProps.cx !== "number" || typeof dotProps.cy !== "number") {
@@ -1143,6 +1193,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                         strokeWidth={1.6}
                         strokeOpacity={0.78}
                         strokeDasharray="5 5"
+                        isAnimationActive={!skipAnimForExpand}
                         dot={{ r: 2, fill: baseColor }}
                         connectNulls
                       />
@@ -1154,6 +1205,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                         strokeWidth={1.6}
                         strokeOpacity={0.68}
                         strokeDasharray="2 3"
+                        isAnimationActive={!skipAnimForExpand}
                         dot={{ r: 2, fill: baseColor }}
                         connectNulls
                       />
@@ -1300,9 +1352,90 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
             <span className="hidden font-mono text-xs font-semibold text-slate-600 sm:inline dark:text-slate-400">
               {windowCaption}
             </span>
+            {onToggleExpand && (
+              <button
+                type="button"
+                onClick={onToggleExpand}
+                aria-expanded={isExpanded}
+                aria-label={isExpanded ? "Collapse chart width" : "Expand chart width"}
+                className={`hidden cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-day lg:inline-flex dark:focus-visible:ring-brand-cyan ${
+                  isExpanded
+                    ? "border-brand-green-day/45 bg-brand-green-day/12 text-brand-green-day hover:bg-brand-green-day/20 dark:border-brand-green/45 dark:bg-brand-green/15 dark:text-brand-green dark:hover:bg-brand-green/25"
+                    : "border-slate-300/90 bg-white text-slate-800 hover:border-brand-cyan-day/60 hover:text-brand-cyan-day dark:border-slate-700 dark:bg-brand-black/80 dark:text-slate-200 dark:hover:border-brand-cyan/60 dark:hover:text-brand-cyan"
+                }`}
+              >
+                {isExpanded ? (
+                  <svg
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 14h6v6" />
+                    <path d="M20 10h-6V4" />
+                    <path d="M14 10l7-7" />
+                    <path d="M3 21l7-7" />
+                  </svg>
+                ) : (
+                  <svg
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M15 3h6v6" />
+                    <path d="M9 21H3v-6" />
+                    <path d="M21 3l-7 7" />
+                    <path d="M3 21l7-7" />
+                  </svg>
+                )}
+                <span>{isExpanded ? "Collapse" : "Expand"}</span>
+              </button>
+            )}
           </div>
         )}
       </div>
+
+      {/* Inline Compact Club Pills when Expanded (keeps club switching inside the wide card) */}
+      {isExpanded && onToggleTeam && teams.length > 0 && (
+        <div
+          role="group"
+          aria-label="Quick club selector"
+          className="mb-4 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50/85 px-2.5 py-2 dark:border-slate-800 dark:bg-brand-black/55"
+        >
+          <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            Clubs:
+          </span>
+          {teams.map((club) => {
+            const isSelected = selectedTeamIds.includes(club.id);
+            const tla = resolveCanonicalTla(club);
+            return (
+              <button
+                key={club.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onToggleTeam(club.id)}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day ${
+                  isSelected
+                    ? "border-brand-green-day bg-brand-green-day text-white shadow-xs dark:border-brand-green dark:bg-brand-green dark:text-brand-black"
+                    : "border-slate-300/80 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-950 dark:border-slate-700 dark:bg-brand-stadium dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white"
+                }`}
+              >
+                <GenericTeamCrest team={club} size={14} />
+                <span>{tla}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Empty State when detailed Team Metrics feed is being updated */}
       {isTeamMetricsRebuilding ? (
@@ -1603,7 +1736,11 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                         )}
                       </div>
 
-                      {renderComparisonChart([team], `sbs-${team.id}`, "h-[330px] sm:h-[370px]")}
+                      {renderComparisonChart(
+                        [team],
+                        `sbs-${team.id}`,
+                        isExpanded ? "h-[460px] xl:h-[520px]" : "h-[330px] sm:h-[370px]"
+                      )}
                     </div>
                   );
                 })}
@@ -1642,11 +1779,19 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                   </div>
                 </div>
 
-                {renderComparisonChart(activeTeams, "combined", "h-[370px] sm:h-[440px]")}
+                {renderComparisonChart(
+                  activeTeams,
+                  "combined",
+                  isExpanded ? "h-[500px] xl:h-[580px]" : "h-[370px] sm:h-[440px]"
+                )}
               </div>
             )
           ) : (
-            <div className="relative h-[400px] w-full min-w-0 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3 sm:h-[480px] sm:p-4 dark:border-slate-800 dark:bg-brand-black/60">
+            <div
+              className={`relative w-full min-w-0 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3 sm:p-4 dark:border-slate-800 dark:bg-brand-black/60 ${
+                isExpanded ? "h-[520px] xl:h-[600px]" : "h-[400px] sm:h-[480px]"
+              }`}
+            >
               {metricsLoading ? (
                 <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-white/80 text-sm text-slate-600 dark:bg-brand-black/80 dark:text-slate-300">
                   <div className="flex items-center gap-2.5">
@@ -1675,7 +1820,7 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
-                    key={`metrics-chart-${bounceAnimKey}`}
+                    key={`metrics-chart-${isExpanded ? "exp" : "def"}-${bounceAnimKey}`}
                     data={visibleTeamMetricsChartData}
                     margin={{
                       top: 18,
@@ -1928,19 +2073,39 @@ export const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
                                 stroke={chipColor}
                                 strokeWidth={2.5}
                                 strokeDasharray="0"
-                                isAnimationActive={true}
+                                isAnimationActive={!skipAnimForExpand}
                                 animationDuration={seriesDurationMs}
                                 animationEasing="linear"
-                                dot={(dotProps) =>
-                                  renderFootballNode(
-                                    dotProps,
-                                    `metric-${chip.key}`,
-                                    chipColor,
-                                    maxVisibleGW,
-                                    visibleTeamMetricsChartData,
-                                    chip.key,
-                                    seriesDurationMs
-                                  )
+                                dot={
+                                  skipAnimForExpand
+                                    ? (dotProps: { cx?: number; cy?: number; index?: number; value?: unknown }) => {
+                                        if (
+                                          typeof dotProps.cx !== "number" ||
+                                          typeof dotProps.cy !== "number" ||
+                                          dotProps.value === null ||
+                                          dotProps.value === undefined
+                                        ) {
+                                          return <g key={`empty-m-static-${chip.key}-${dotProps.index}`} />;
+                                        }
+                                        return (
+                                          <g
+                                            key={`m-static-${chip.key}-${dotProps.index}`}
+                                            transform={`translate(${dotProps.cx}, ${dotProps.cy})`}
+                                          >
+                                            <ClassicFootballGraphic r={5.4} seriesColor={chipColor} isDark={isDark} />
+                                          </g>
+                                        );
+                                      }
+                                    : (dotProps) =>
+                                        renderFootballNode(
+                                          dotProps,
+                                          `metric-${chip.key}`,
+                                          chipColor,
+                                          maxVisibleGW,
+                                          visibleTeamMetricsChartData,
+                                          chip.key,
+                                          seriesDurationMs
+                                        )
                                 }
                                 activeDot={(dotProps: { cx?: number; cy?: number }) => {
                                   if (

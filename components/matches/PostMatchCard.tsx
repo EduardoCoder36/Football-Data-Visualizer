@@ -259,14 +259,17 @@ export const PostMatchCard: React.FC<PostMatchCardProps> = ({ match }) => {
           </span>
         </div>
 
-        <div className="flex items-center justify-between gap-3 sm:gap-6">
+        <div className="flex items-center justify-between gap-2 sm:gap-6">
           {/* Home Team */}
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-2.5 text-right sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2 text-right sm:gap-3">
             <div className="min-w-0">
-              <div className="truncate text-sm font-black text-slate-900 sm:text-base dark:text-white">
+              <div className="text-sm font-black text-slate-900 sm:hidden dark:text-white">
+                {match.home.team.tla}
+              </div>
+              <div className="hidden truncate text-base font-black text-slate-900 sm:block dark:text-white">
                 {match.home.team.name}
               </div>
-              <div className="font-mono text-[11px] font-semibold text-sky-700 dark:text-sky-400">
+              <div className="whitespace-nowrap font-mono text-[10.5px] font-semibold text-sky-700 sm:text-[11px] dark:text-sky-400">
                 Home
                 {hRaw?.expected_goals !== null && hRaw?.expected_goals !== undefined
                   ? ` · ${hRaw.expected_goals.toFixed(2)} xG`
@@ -279,37 +282,40 @@ export const PostMatchCard: React.FC<PostMatchCardProps> = ({ match }) => {
                 name: match.home.team.name,
                 tla: match.home.team.tla,
               }}
-              size={36}
+              size={34}
             />
           </div>
 
           {/* Scoreline */}
           <div className="flex shrink-0 flex-col items-center">
-            <div className="rounded-xl border border-slate-300/90 bg-white px-4 py-1.5 font-mono text-xl font-black tabular-nums text-slate-900 shadow-sm sm:text-2xl dark:border-slate-700 dark:bg-brand-black dark:text-white dark:shadow-none">
+            <div className="whitespace-nowrap rounded-xl border border-slate-300/90 bg-white px-3 py-1.5 font-mono text-lg font-black tabular-nums text-slate-900 shadow-sm sm:px-4 sm:text-2xl dark:border-slate-700 dark:bg-brand-black dark:text-white dark:shadow-none">
               {hasScore ? `${match.home_score} – ${match.away_score}` : '—'}
             </div>
             {htDisplay && (
-              <span className="mt-1 font-mono text-[11px] font-medium text-slate-600 dark:text-slate-400">
+              <span className="mt-1 whitespace-nowrap font-mono text-[10.5px] font-medium text-slate-600 sm:text-[11px] dark:text-slate-400">
                 {htDisplay}
               </span>
             )}
           </div>
 
           {/* Away Team */}
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <GenericTeamCrest
               team={{
                 id: match.away.team.id,
                 name: match.away.team.name,
                 tla: match.away.team.tla,
               }}
-              size={36}
+              size={34}
             />
             <div className="min-w-0">
-              <div className="truncate text-sm font-black text-slate-900 sm:text-base dark:text-white">
+              <div className="text-sm font-black text-slate-900 sm:hidden dark:text-white">
+                {match.away.team.tla}
+              </div>
+              <div className="hidden truncate text-base font-black text-slate-900 sm:block dark:text-white">
                 {match.away.team.name}
               </div>
-              <div className="font-mono text-[11px] font-semibold text-orange-700 dark:text-orange-400">
+              <div className="whitespace-nowrap font-mono text-[10.5px] font-semibold text-orange-700 sm:text-[11px] dark:text-orange-400">
                 Away
                 {aRaw?.expected_goals !== null && aRaw?.expected_goals !== undefined
                   ? ` · ${aRaw.expected_goals.toFixed(2)} xG`

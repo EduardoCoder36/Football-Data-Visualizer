@@ -19,6 +19,7 @@ import { MatchTelemetryData } from '@/lib/queries/matches';
 
 export interface PreMatchCardProps {
   match: MatchTelemetryData;
+  isHistoricalPreMatch?: boolean;
 }
 
 const KPI_PLACEHOLDERS = [
@@ -147,7 +148,10 @@ function formatWindowSubtitle(homeLen: number, awayLen: number, homeTla: string,
   return `Cumulative · ${homeTla} ${homeLen} / ${awayTla} ${awayLen} PL games`;
 }
 
-export const PreMatchCard: React.FC<PreMatchCardProps> = ({ match }) => {
+export const PreMatchCard: React.FC<PreMatchCardProps> = ({
+  match,
+  isHistoricalPreMatch = false,
+}) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
 
@@ -177,17 +181,33 @@ export const PreMatchCard: React.FC<PreMatchCardProps> = ({ match }) => {
   const hTraj = match.home.trajectoryAtMatchday ?? match.home.latestTrajectory;
   const aTraj = match.away.trajectoryAtMatchday ?? match.away.latestTrajectory;
 
-  // KPI Insight Cards 1–4 (Season totals: Goals/GA vs xG/xGA)
+  // KPI Insight Cards 1–4 (use strictly pre-kickoff totals when viewing a finished match's Pre-Match tab)
   const kpiInsights = useMemo<VarianceKpi[]>(() => {
-    const hGoals = hTraj?.cumulative_goals_for ?? null;
-    const hGa = hTraj?.cumulative_goals_against ?? null;
-    const hXg = match.home.seasonXgTotals.xg_total;
-    const hXga = match.home.seasonXgTotals.xga_total;
+    const hGoals = isHistoricalPreMatch
+      ? match.home.preKickoffTotals.goals_for
+      : (hTraj?.cumulative_goals_for ?? null);
+    const hGa = isHistoricalPreMatch
+      ? match.home.preKickoffTotals.goals_against
+      : (hTraj?.cumulative_goals_against ?? null);
+    const hXg = isHistoricalPreMatch
+      ? match.home.preKickoffTotals.xg_total
+      : match.home.seasonXgTotals.xg_total;
+    const hXga = isHistoricalPreMatch
+      ? match.home.preKickoffTotals.xga_total
+      : match.home.seasonXgTotals.xga_total;
 
-    const aGoals = aTraj?.cumulative_goals_for ?? null;
-    const aGa = aTraj?.cumulative_goals_against ?? null;
-    const aXg = match.away.seasonXgTotals.xg_total;
-    const aXga = match.away.seasonXgTotals.xga_total;
+    const aGoals = isHistoricalPreMatch
+      ? match.away.preKickoffTotals.goals_for
+      : (aTraj?.cumulative_goals_for ?? null);
+    const aGa = isHistoricalPreMatch
+      ? match.away.preKickoffTotals.goals_against
+      : (aTraj?.cumulative_goals_against ?? null);
+    const aXg = isHistoricalPreMatch
+      ? match.away.preKickoffTotals.xg_total
+      : match.away.seasonXgTotals.xg_total;
+    const aXga = isHistoricalPreMatch
+      ? match.away.preKickoffTotals.xga_total
+      : match.away.seasonXgTotals.xga_total;
 
     return [
       buildVarianceKpi(
@@ -228,8 +248,11 @@ export const PreMatchCard: React.FC<PreMatchCardProps> = ({ match }) => {
       ),
     ];
   }, [
+    isHistoricalPreMatch,
     hTraj,
     aTraj,
+    match.home.preKickoffTotals,
+    match.away.preKickoffTotals,
     match.home.seasonXgTotals.xg_total,
     match.home.seasonXgTotals.xga_total,
     match.away.seasonXgTotals.xg_total,
@@ -407,7 +430,12 @@ export const PreMatchCard: React.FC<PreMatchCardProps> = ({ match }) => {
       <div className="overflow-hidden rounded-2xl border border-slate-300/80 bg-white/95 p-4 shadow-sm shadow-slate-900/[0.04] sm:p-5 dark:border-slate-800/90 dark:bg-brand-black/90 dark:shadow-none">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-            {isLive || isPostponedOrCancelled ? 'Pre-Match Context' : 'Pre-Match Preview'} · GW {match.matchday}
+            {isHistoricalPreMatch
+              ? 'Pre-Match Context (Before Kickoff)'
+              : isLive || isPostponedOrCancelled
+              ? 'Pre-Match Context'
+              : 'Pre-Match Preview'}{' '}
+            · GW {match.matchday}
           </span>
           <span className="text-slate-600 dark:text-slate-400">
             {formatKickoff(match.kickoff)}
@@ -492,22 +520,64 @@ export const PreMatchCard: React.FC<PreMatchCardProps> = ({ match }) => {
             );
           })}
 
-          {KPI_PLACEHOLDERS.map((kpi) => (
-            <div
-              key={kpi.id}
-              className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300/90 bg-slate-50/80 p-3 dark:border-slate-700/90 dark:bg-brand-stadium/40"
-            >
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                {kpi.label}
-              </span>
-              <span className="mt-2 font-mono text-lg font-black text-slate-400 dark:text-slate-500">
-                —
-              </span>
-              <span className="mt-1 text-[10px] font-medium text-slate-600 dark:text-slate-400">
-                Insight Pending
-              </span>
-            </div>
-          ))}
+          {KPI_PLACEHOLDERS.map((kpi) => {
+            const pred = match.predictionV2;
+            const isRest = kpi.id === 'fatigue-check';
+            const hasRest =
+              isRest &&
+              pred?.home_rest_days !== null &&
+              pred?.home_rest_days !== undefined &&
+              pred?.away_rest_days !== null &&
+              pred?.away_rest_days !== undefined;
+            const hasHealth =
+              !isRest &&
+              pred?.home_avail_share !== null &&
+              pred?.home_avail_share !== undefined &&
+              pred?.away_avail_share !== null &&
+              pred?.away_avail_share !== undefined;
+
+            if (hasRest || hasHealth) {
+              const valueText = hasRest
+                ? `${pred!.home_rest_days!.toFixed(0)}d / ${pred!.away_rest_days!.toFixed(0)}d`
+                : `${Math.round(pred!.home_avail_share! * 100)}% / ${Math.round(
+                    pred!.away_avail_share! * 100
+                  )}%`;
+              const subText = `${match.home.team.tla} vs ${match.away.team.tla}`;
+              return (
+                <div
+                  key={kpi.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-300/90 bg-slate-50/80 p-3 dark:border-slate-700/90 dark:bg-brand-stadium/40"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    {kpi.label}
+                  </span>
+                  <span className="mt-2 font-mono text-base font-black tabular-nums text-slate-900 dark:text-white">
+                    {valueText}
+                  </span>
+                  <span className="mt-1 text-[10px] font-medium text-slate-600 dark:text-slate-400">
+                    {subText}
+                  </span>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={kpi.id}
+                className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300/90 bg-slate-50/80 p-3 dark:border-slate-700/90 dark:bg-brand-stadium/40"
+              >
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  {kpi.label}
+                </span>
+                <span className="mt-2 font-mono text-lg font-black text-slate-400 dark:text-slate-500">
+                  —
+                </span>
+                <span className="mt-1 text-[10px] font-medium text-slate-600 dark:text-slate-400">
+                  Insight Pending
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
 

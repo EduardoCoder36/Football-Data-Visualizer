@@ -2,235 +2,114 @@ import React from 'react';
 import Link from 'next/link';
 import { SplitPitchHeroCard } from '@/components/brand/SplitPitchHeroCard';
 import { SplitPitchLogo } from '@/components/brand/SplitPitchLogo';
-import { LeagueGoalsChartSection } from '@/components/home/LeagueGoalsChartSection';
-import { FeaturedMatchSection } from '@/components/home/FeaturedMatchSection';
-import { getFeaturedMatchesData } from '@/lib/queries/matches';
-import { getLeagueGoalsSnapshot } from '@/lib/queries/leagueGoals';
+import { HomeBigGameCard } from '@/components/home/HomeBigGameCard';
+import { HomePredictionsTrackerCard } from '@/components/home/HomePredictionsTrackerCard';
+import { HomeFplSpotlightSection } from '@/components/home/HomeFplSpotlightSection';
+import { HomeSplitPitchXiPreview } from '@/components/home/HomeSplitPitchXiPreview';
+import { getLeagueShotQualitySnapshot } from '@/lib/queries/leagueShotQuality';
+import { getHomeOverviewData } from '@/lib/queries/homeOverview';
 
 export const dynamic = 'force-dynamic';
 
-interface ShowcaseFeature {
-  title: string;
-  href: string;
-  badge: string;
-  description: string;
-  cta: string;
-  accent: 'green' | 'cyan' | 'amber';
-  isComingSoon?: boolean;
-  spanClass: string;
-  highlights: readonly string[];
-}
-
-const SHOWCASE_FEATURES: readonly ShowcaseFeature[] = [
+const DISCOVERY_LINKS = [
   {
-    title: 'Visualisations & Comparisons',
     href: '/visualizer',
-    badge: 'Interactive Charts',
-    description:
-      'Compare club progress across all 38 matchweeks against last season and matching fixtures side-by-side.',
-    cta: 'Open Visualisations',
-    accent: 'green',
-    spanClass: 'lg:col-span-2',
-    highlights: [
-      'Cumulative points, goals scored, and goals conceded',
-      'Side-by-side or combined two-club comparisons',
-      'Full matchweek-by-matchweek fixture history table',
-    ],
+    title: 'Visualisations & Comparisons',
+    subtitle: 'Compare club pace across points, goals, and last season',
+    badge: null as string | null,
+    accentClass:
+      'hover:border-brand-green-day/60 dark:hover:border-brand-green/60 text-brand-green-day dark:text-brand-green',
   },
   {
-    title: 'Match Predictions',
-    href: '/v2',
-    badge: 'Matchday Forecasts',
-    description:
-      'Plain-English win, draw, and loss probabilities built from recent club form, squad fitness, and fixture matchups.',
-    cta: 'View Predictions',
-    accent: 'cyan',
-    spanClass: 'lg:col-span-2',
-    highlights: [
-      'Home, Draw, and Away probability bars every matchweek',
-      'Recent attacking and defensive form context',
-      'Full season forecast history and accuracy log',
-    ],
-  },
-  {
-    title: 'FPL Hub & SplitPitch XI',
-    href: '/fpl-recommendations',
-    badge: 'Fantasy Premier League',
-    description:
-      'Weekly transfer watchlists sorted by budget tier alongside our autonomous 15-man SplitPitch XI squad.',
-    cta: 'Open FPL Hub',
-    accent: 'green',
-    spanClass: 'lg:col-span-2',
-    highlights: [
-      'On the Rise, In Decline, and Long Shots watchlists',
-      'Weekly legal £100m SplitPitch XI squad and captaincy',
-      'Transparent tracking against the weekly FPL average',
-    ],
-  },
-  {
-    title: 'Matches & Post-Match Insights',
     href: '/matches',
-    badge: 'Every Fixture',
-    description:
-      'Dive into pre-match previews and full-time breakdowns covering shot quality, momentum swings, and venue splits.',
-    cta: 'Explore Matches',
-    accent: 'cyan',
-    spanClass: 'lg:col-span-3',
-    highlights: [
-      'Browse all 38 matchweeks with instant fixture switching',
-      'Pre-match form previews and post-match takeaways',
-      'Home and away performance comparisons for every club',
-    ],
+    title: 'Matches',
+    subtitle: 'Browse all 38 matchweeks with pre- and post-match insights',
+    badge: null as string | null,
+    accentClass:
+      'hover:border-brand-cyan-day/60 dark:hover:border-brand-cyan/60 text-brand-cyan-day dark:text-brand-cyan',
   },
   {
-    title: 'SplitPitch Manager — Coming Soon',
     href: '/manager',
+    title: 'SplitPitch Manager',
+    subtitle: 'Online multiplayer management game with fictional squads',
     badge: 'Coming Soon',
-    description:
-      'An online multiplayer football management game with fictional squads, live weekend 2D matches, an open transfer market, and smart Assistant Manager rules.',
-    cta: 'Preview SplitPitch Manager',
-    accent: 'amber',
-    isComingSoon: true,
-    spanClass: 'lg:col-span-3',
-    highlights: [
-      'Fictional squads built for fair head-to-head strategy',
-      'Live weekend 2D matchday simulation and transfer bidding',
-      'Early visitors get first access when inaugural leagues open',
-    ],
+    accentClass:
+      'hover:border-amber-500/60 dark:hover:border-amber-400/60 text-amber-800 dark:text-amber-300',
   },
-];
+] as const;
 
 export default async function HomePage() {
-  const [leagueGoals, featuredPayload] = await Promise.all([
-    getLeagueGoalsSnapshot(),
-    getFeaturedMatchesData(),
+  const [shotQuality, overview] = await Promise.all([
+    getLeagueShotQualitySnapshot(),
+    getHomeOverviewData(),
   ]);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-      {/* 1. SplitPitch Hero Card */}
-      <SplitPitchHeroCard latestGw={leagueGoals.latestGw} />
+    <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
+      {/* 1. SplitPitch Hero Card with Live Average Chance xG vs. Last Season Graph */}
+      <SplitPitchHeroCard shotQuality={shotQuality} latestGw={shotQuality.latestGw} />
 
-      {/* 2. Live Premier League Cumulative Goals & xG Chart */}
-      <LeagueGoalsChartSection data={leagueGoals} />
-
-      {/* 3. Explore SplitPitch Product Showcase (5 Cards) */}
-      <section aria-labelledby="explore-heading" className="mt-10">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-green-day dark:text-brand-green">
-              Product Lineup
-            </p>
-            <h2
-              id="explore-heading"
-              className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 dark:text-white"
-            >
-              Explore SplitPitch
-            </h2>
-          </div>
-          <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-            Four live Premier League tools plus what&apos;s coming next.
-          </p>
+      {/* 2. Featured GW Big Game + Live Match Predictions Accuracy Tracker */}
+      <section
+        aria-label="Featured big game and predictions tracker"
+        className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-12"
+      >
+        <div className="lg:col-span-8">
+          <HomeBigGameCard bigGame={overview.bigGame} upcomingGw={overview.upcomingGw} />
         </div>
-
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-6">
-          {SHOWCASE_FEATURES.map((feature) => {
-            const isCyan = feature.accent === 'cyan';
-            const isAmber = feature.accent === 'amber';
-
-            const badgeClass = isAmber
-              ? 'border border-amber-500/35 bg-amber-500/12 text-amber-800 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-300'
-              : isCyan
-              ? 'bg-brand-cyan-day/12 text-brand-cyan-day dark:bg-brand-cyan/15 dark:text-brand-cyan'
-              : 'bg-brand-green-day/12 text-brand-green-day dark:bg-brand-green/15 dark:text-brand-green';
-
-            const dotClass = isAmber
-              ? 'bg-amber-600 dark:bg-amber-400'
-              : isCyan
-              ? 'bg-brand-cyan-day dark:bg-brand-cyan'
-              : 'bg-brand-green-day dark:bg-brand-green';
-
-            const ctaClass = isAmber
-              ? 'text-amber-800 dark:text-amber-300'
-              : isCyan
-              ? 'text-brand-cyan-day dark:text-brand-cyan'
-              : 'text-brand-green-day dark:text-brand-green';
-
-            const cardBorderHover = isAmber
-              ? 'hover:border-amber-500/60 dark:hover:border-amber-400/60'
-              : 'hover:border-brand-green-day/60 dark:hover:border-brand-green/60';
-
-            return (
-              <Link
-                key={feature.href}
-                href={feature.href}
-                className={`group flex flex-col justify-between rounded-2xl border p-6 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-white hover:shadow-lg hover:shadow-slate-900/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:shadow-none dark:hover:bg-brand-stadium dark:hover:shadow-black/40 ${
-                  feature.spanClass
-                } ${cardBorderHover} ${
-                  feature.isComingSoon
-                    ? 'border-amber-400/50 bg-gradient-to-br from-white/95 via-amber-50/40 to-white/95 dark:border-amber-500/30 dark:from-brand-stadium/90 dark:via-amber-950/20 dark:to-brand-stadium/90'
-                    : 'border-slate-300/80 bg-white/95 dark:border-slate-800/90 dark:bg-brand-stadium/85'
-                }`}
-              >
-                <div>
-                  <div className="mb-4 flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badgeClass}`}
-                    >
-                      {feature.badge}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="text-sm font-bold text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-green-day dark:text-slate-500 dark:group-hover:text-brand-green"
-                    >
-                      →
-                    </span>
-                  </div>
-
-                  <h3 className="text-xl font-bold tracking-tight text-slate-900 transition-colors group-hover:text-brand-green-day dark:text-white dark:group-hover:text-brand-green">
-                    {feature.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                    {feature.description}
-                  </p>
-
-                  <ul className="mt-5 space-y-2 text-xs text-slate-600 dark:text-slate-400">
-                    {feature.highlights.map((item) => (
-                      <li key={item} className="flex items-start gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`}
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="mt-6 border-t border-slate-200/80 pt-4 dark:border-slate-800/80">
-                  <span className={`inline-flex items-center gap-1.5 text-sm font-bold ${ctaClass}`}>
-                    <span>{feature.cta}</span>
-                    <span
-                      aria-hidden="true"
-                      className="transition-transform group-hover:translate-x-1"
-                    >
-                      →
-                    </span>
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
+        <div className="lg:col-span-4">
+          <HomePredictionsTrackerCard
+            accuracy={overview.predictionsAccuracy}
+            upcomingGw={overview.upcomingGw}
+          />
         </div>
       </section>
 
-      {/* 4. Weekly Featured Match Telemetry Card Section */}
-      <FeaturedMatchSection payload={featuredPayload} />
+      {/* 3. FPL Recommendations Spotlight (1 On the Rise, 1 In Decline, 1 Long Shot) */}
+      <HomeFplSpotlightSection picks={overview.fplSpotlight} asOfGw={overview.fplAsOfGw} />
 
-      {/* 5. Welcome & Feedback Banner */}
+      {/* 4. SplitPitch XI Preview */}
+      <HomeSplitPitchXiPreview modelTeam={overview.modelTeam} />
+
+      {/* 5. Compact Footer Discovery Strip */}
+      <section aria-label="More on SplitPitch" className="mt-8">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {DISCOVERY_LINKS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`group flex items-center justify-between gap-3 rounded-2xl border border-slate-300/80 bg-white/90 px-4 py-3.5 shadow-sm shadow-slate-900/[0.03] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-white hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green-day dark:border-slate-800/90 dark:bg-brand-stadium/80 dark:shadow-none dark:hover:bg-brand-stadium ${item.accentClass}`}
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {item.title}
+                  </span>
+                  {item.badge && (
+                    <span className="inline-flex items-center rounded-full border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-300">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                  {item.subtitle}
+                </p>
+              </div>
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-sm font-bold transition-transform group-hover:translate-x-1"
+              >
+                →
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* 6. Welcome & Feedback Banner */}
       <section
         aria-label="Welcome and feedback"
-        className="mt-10 flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-300/80 bg-white/95 px-5 py-4 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md sm:flex-row sm:items-center dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none"
+        className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-300/80 bg-white/95 px-5 py-4 shadow-sm shadow-slate-900/[0.04] backdrop-blur-md sm:flex-row sm:items-center dark:border-slate-800/90 dark:bg-brand-stadium/85 dark:shadow-none"
       >
         <div className="flex items-start gap-3">
           <span
@@ -265,8 +144,8 @@ export default async function HomePage() {
         </a>
       </section>
 
-      {/* 6. SplitPitch Footer */}
-      <footer className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-slate-300/80 pt-7 text-xs text-slate-600 sm:flex-row dark:border-slate-800/80 dark:text-slate-400">
+      {/* 7. SplitPitch Footer */}
+      <footer className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-slate-300/80 pt-6 text-xs text-slate-600 sm:flex-row dark:border-slate-800/80 dark:text-slate-400">
         <div className="flex items-center gap-3">
           <SplitPitchLogo size={26} showWordmark />
           <span className="hidden text-slate-300 sm:inline dark:text-slate-700">•</span>
