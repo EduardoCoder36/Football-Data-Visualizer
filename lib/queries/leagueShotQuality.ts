@@ -32,7 +32,7 @@ export interface LeagueShotQualityPayload {
   previousShotsPerMatch: number | null;
   shotsPerMatchDiff: number | null;
   hasPreviousSeasonCoverage: boolean;
-  previousSeasonSource: 'public' | 'dev' | 'none';
+  previousSeasonSource: 'public' | 'none';
   yDomainMin: number;
   yDomainMax: number;
   points: LeagueShotQualityPoint[];
@@ -42,27 +42,11 @@ export interface LeagueShotQualityPayload {
 interface RawFixtureBasicRow {
   id: number;
   matchday: number;
-  home_team_id: number;
-  away_team_id: number;
-}
-
-interface RawTeamBasicRow {
-  id: number;
-  name: string;
 }
 
 interface RawPublicStatRow {
   fixture_id: number;
   team_id: number;
-  expected_goals: number | null;
-  shots_total: number | null;
-}
-
-interface RawDevStatRow {
-  fixture_id: number;
-  team_name: string | null;
-  opponent_name: string | null;
-  is_home: boolean | null;
   expected_goals: number | null;
   shots_total: number | null;
 }
@@ -76,39 +60,6 @@ function toFiniteNumber(val: unknown): number | null {
 function roundTo(val: number, digits = 3): number {
   const factor = Math.pow(10, digits);
   return Math.round(val * factor) / factor;
-}
-
-function canonicalClubKey(name: string | null | undefined): string {
-  const cleaned = (name || '')
-    .toLowerCase()
-    .trim()
-    .replace(/\bfc\b|\bafc\b/g, '')
-    .replace(/&/g, 'and')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (cleaned.includes('brighton')) return 'brighton';
-  if (cleaned.includes('wolverhampton') || cleaned.includes('wolves')) return 'wolves';
-  if (cleaned.includes('tottenham') || cleaned.includes('spurs')) return 'tottenham';
-  if (cleaned.includes('manchester city') || cleaned === 'man city') return 'man city';
-  if (cleaned.includes('manchester united') || cleaned === 'man utd' || cleaned === 'man united') {
-    return 'man united';
-  }
-  if (cleaned.includes('nottingham')) return 'nottingham forest';
-  if (cleaned.includes('west ham')) return 'west ham';
-  if (cleaned.includes('newcastle')) return 'newcastle';
-  if (cleaned.includes('bournemouth')) return 'bournemouth';
-  if (cleaned.includes('leeds')) return 'leeds';
-  if (cleaned.includes('leicester')) return 'leicester';
-  if (cleaned.includes('ipswich')) return 'ipswich';
-  if (cleaned.includes('southampton')) return 'southampton';
-  if (cleaned.includes('crystal palace')) return 'crystal palace';
-  if (cleaned.includes('aston villa')) return 'aston villa';
-  if (cleaned.includes('coventry')) return 'coventry';
-  if (cleaned.includes('sunderland')) return 'sunderland';
-  if (cleaned.includes('burnley')) return 'burnley';
-  if (cleaned.includes('hull')) return 'hull';
-  return cleaned;
 }
 
 function buildZoomedDomain(values: number[]): { min: number; max: number } {
@@ -167,29 +118,23 @@ export async function getLeagueShotQualitySnapshot(): Promise<LeagueShotQualityP
       global: { fetch: noStoreFetch },
     });
 
-    const supabaseDev = createClient(supabaseUrl, supabaseAnonKey, {
-      db: { schema: 'dev' },
-      global: { fetch: noStoreFetch },
-    });
-
     const { currentSeason, previousSeason } = await getSeasonPair(supabasePublic);
 
-    const [curFxRes, prevFxRes, teamsRes, curStatsRes, prevPubStatsRes] = await Promise.all([
+    const [curFxRes, prevFxRes, curStatsRes, prevPubStatsRes] = await Promise.all([
       supabasePublic
         .from('fixtures')
-        .select('id, matchday, home_team_id, away_team_id')
+        .select('id, matchday')
         .eq('season', currentSeason)
         .eq('status', 'FINISHED')
         .order('matchday', { ascending: true })
         .limit(500),
       supabasePublic
         .from('fixtures')
-        .select('id, matchday, home_team_id, away_team_id')
+        .select('id, matchday')
         .eq('season', previousSeason)
         .eq('status', 'FINISHED')
         .order('matchday', { ascending: true })
         .limit(500),
-      supabasePublic.from('teams').select('id, name').limit(100),
       supabasePublic
         .from('match_raw_stats')
         .select('fixture_id, team_id, expected_goals, shots_total')
@@ -254,33 +199,20 @@ export async function getLeagueShotQualitySnapshot(): Promise<LeagueShotQualityP
       return makeEmptyPayload('empty', null, currentSeason, previousSeason);
     }
 
-    // Build previous-season fixture lookup maps (by id and by canonical home|away name pair)
-    const teamCanonById = new Map<number, string>();
-    ((teamsRes.data || []) as RawTeamBasicRow[]).forEach((t) => {
-      teamCanonById.set(Number(t.id), canonicalClubKey(t.name));
-    });
-
+    // Build previous-season fixture lookup map by id
     const prevFixtures = (prevFxRes.data || []) as RawFixtureBasicRow[];
     const prevGwByFixtureId = new Map<number, number>();
-    const prevGwByPairKey = new Map<string, number>();
 
     prevFixtures.forEach((f) => {
       const fid = toFiniteNumber(f.id);
       const gw = toFiniteNumber(f.matchday);
       if (fid === null || gw === null || gw < 1) return;
-      const roundedGw = Math.round(gw);
-      prevGwByFixtureId.set(fid, roundedGw);
-
-      const hName = teamCanonById.get(Number(f.home_team_id));
-      const aName = teamCanonById.get(Number(f.away_team_id));
-      if (hName && aName) {
-        prevGwByPairKey.set(`${hName}|${aName}`, roundedGw);
-      }
+      prevGwByFixtureId.set(fid, Math.round(gw));
     });
 
-    // Previous season stats: prefer public.match_raw_stats; fall back to dev.match_raw_stats
+    // Previous season stats: strictly from public.match_raw_stats
     const prevByGw = new Map<number, { xg: number; shots: number; matches: number }>();
-    let previousSeasonSource: 'public' | 'dev' | 'none' = 'none';
+    let previousSeasonSource: 'public' | 'none' = 'none';
 
     const prevPubStats = (prevPubStatsRes.data || []) as Array<{
       fixture_id: number;
@@ -312,59 +244,6 @@ export async function getLeagueShotQualitySnapshot(): Promise<LeagueShotQualityP
         prevByGw.set(gw, bucket);
       });
       if (prevByGw.size > 0) previousSeasonSource = 'public';
-    } else {
-      const devRes = await supabaseDev
-        .from('match_raw_stats')
-        .select('fixture_id, team_name, opponent_name, is_home, expected_goals, shots_total')
-        .eq('season', previousSeason)
-        .limit(1000);
-
-      if (!devRes.error && Array.isArray(devRes.data) && devRes.data.length > 0) {
-        const grouped = new Map<
-          number,
-          { xg: number; shots: number; rows: number; home: string | null; away: string | null }
-        >();
-
-        (devRes.data as RawDevStatRow[]).forEach((r) => {
-          const fid = toFiniteNumber(r.fixture_id);
-          const xg = toFiniteNumber(r.expected_goals);
-          const shots = toFiniteNumber(r.shots_total);
-          if (fid === null || xg === null || shots === null) return;
-
-          const entry = grouped.get(fid) || {
-            xg: 0,
-            shots: 0,
-            rows: 0,
-            home: null,
-            away: null,
-          };
-          entry.xg += xg;
-          entry.shots += shots;
-          entry.rows += 1;
-          if (r.is_home) {
-            entry.home = canonicalClubKey(r.team_name);
-            entry.away = canonicalClubKey(r.opponent_name);
-          }
-          grouped.set(fid, entry);
-        });
-
-        grouped.forEach((entry, fid) => {
-          if (entry.rows < 2 || entry.shots <= 0) return;
-          const gw =
-            prevGwByFixtureId.get(fid) ??
-            (entry.home && entry.away
-              ? prevGwByPairKey.get(`${entry.home}|${entry.away}`)
-              : undefined);
-          if (!gw || gw > latestGw) return;
-          const bucket = prevByGw.get(gw) || { xg: 0, shots: 0, matches: 0 };
-          bucket.xg += entry.xg;
-          bucket.shots += entry.shots;
-          bucket.matches += 1;
-          prevByGw.set(gw, bucket);
-        });
-
-        if (prevByGw.size > 0) previousSeasonSource = 'dev';
-      }
     }
 
     const hasPreviousSeasonCoverage = prevByGw.size > 0;
